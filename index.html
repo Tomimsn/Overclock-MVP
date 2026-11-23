@@ -1,0 +1,4109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OVERCLOCK — Sistema de Estudio</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    /* VISUAL ITERATION 6 - PREMIUM F1 COLOR SYSTEM */
+    --cyan: #00e5ff; --cyan-dim: #009eb3; --cyan-glow: rgba(0, 229, 255, 0.08);
+    --red: #ef1a2d; --red-dim: #9e111d; --red-glow: rgba(239, 26, 45, 0.08);
+    --amber: #ff8000; --amber-glow: rgba(255, 128, 0, 0.08);
+    --purple: #b052ff; --purple-glow: rgba(176, 82, 255, 0.08);
+    --green: #00d2be; --green-glow: rgba(0, 210, 190, 0.08);
+    
+    /* Deep blue-black / ultra dark navy base */
+    --bg: #030508; 
+    --bg2: #07090e; 
+    --bg3: #0b0e15; 
+    --bg4: #11151e;
+    
+    /* Subtle premium surface mapping */
+    --surface: rgba(255, 255, 255, 0.015);
+    --surface2: rgba(255, 255, 255, 0.03);
+    --border: rgba(255, 255, 255, 0.04);
+    --border2: rgba(255, 255, 255, 0.08);
+    
+    /* Clean text colors */
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #475569;
+    
+    --accent: #00e5ff;
+    --accent-glow: rgba(0, 229, 255, 0.08);
+    
+    --font-hud: 'Barlow Condensed', sans-serif;
+    --font-body: 'Barlow Condensed', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --r: 2px; --r2: 2px; --r3: 2px; /* Engineered sharp corners */
+  }
+  
+  /* ================================================================
+     VISUAL ITERATION 9 — F1 CONSTRUCTOR THEMES
+     Each team: unique accent, bg palette, glow, atmosphere tint,
+     secondary colour, wallpaper gradient, and telemetry signature.
+     ================================================================ */
+
+  /* ── MERCEDES AMG PETRONAS ──────────────────────────────────────
+     Teal-silver. Cold precision. Dominant era energy.              */
+  body.theme-mercedes {
+    --accent:        #00d2be;
+    --accent2:       #c0c0c0;
+    --accent-glow:   rgba(0,210,190,0.10);
+    --bg:  #020808; --bg2: #04100f; --bg3: #071715; --bg4: #0b1f1d;
+    --border:  rgba(0,210,190,0.05); --border2: rgba(0,210,190,0.12);
+    --text: #d8f0ee; --text2: #6b9e9a; --text3: #2d5450;
+    --atm-r:0;   --atm-g:210; --atm-b:190;
+    --team-stripe: linear-gradient(90deg,#00d2be,#00a89a,#c0c0c0);
+    --team-wallpaper: radial-gradient(ellipse 80% 60% at 20% 30%,
+        rgba(0,210,190,0.07) 0%, transparent 65%),
+      radial-gradient(ellipse 50% 50% at 80% 70%,
+        rgba(192,192,192,0.035) 0%, transparent 60%),
+      linear-gradient(160deg,#020808 0%,#04120f 50%,#020808 100%);
+  }
+
+  /* ── SCUDERIA FERRARI ───────────────────────────────────────────
+     Rosso Corsa. Passion, legacy, blood-pressure.                  */
+  body.theme-ferrari {
+    --accent:        #e8002d;
+    --accent2:       #ffcc00;
+    --accent-glow:   rgba(232,0,45,0.11);
+    --bg:  #080101; --bg2: #110202; --bg3: #1a0404; --bg4: #240606;
+    --border:  rgba(232,0,45,0.05); --border2: rgba(232,0,45,0.13);
+    --text: #f0dada; --text2: #9a5050; --text3: #5a2020;
+    --atm-r:232; --atm-g:0;   --atm-b:45;
+    --team-stripe: linear-gradient(90deg,#e8002d,#c0001a,#ffcc00);
+    --team-wallpaper: radial-gradient(ellipse 70% 55% at 15% 20%,
+        rgba(232,0,45,0.09) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 85% 80%,
+        rgba(255,204,0,0.04) 0%, transparent 55%),
+      linear-gradient(150deg,#080101 0%,#160303 50%,#080101 100%);
+  }
+
+  /* ── ORACLE RED BULL RACING ─────────────────────────────────────
+     Deep navy + vibrant yellow. Thunderous authority.              */
+  body.theme-redbull {
+    --accent:        #3671c6;
+    --accent2:       #ffd700;
+    --accent-glow:   rgba(54,113,198,0.12);
+    --bg:  #010309; --bg2: #020512; --bg3: #04081b; --bg4: #060c24;
+    --border:  rgba(54,113,198,0.05); --border2: rgba(54,113,198,0.14);
+    --text: #ccd8f5; --text2: #4a6090; --text3: #243060;
+    --atm-r:54;  --atm-g:113; --atm-b:198;
+    --team-stripe: linear-gradient(90deg,#3671c6,#1a3a8a,#ffd700);
+    --team-wallpaper: radial-gradient(ellipse 65% 65% at 25% 25%,
+        rgba(54,113,198,0.10) 0%, transparent 60%),
+      radial-gradient(ellipse 35% 35% at 80% 75%,
+        rgba(255,215,0,0.04) 0%, transparent 50%),
+      linear-gradient(145deg,#010309 0%,#020614 50%,#010309 100%);
+  }
+
+  /* ── MCLAREN F1 TEAM ────────────────────────────────────────────
+     Papaya orange + carbon black. Hungry, modern.                  */
+  body.theme-mclaren {
+    --accent:        #ff8000;
+    --accent2:       #00a0dc;
+    --accent-glow:   rgba(255,128,0,0.11);
+    --bg:  #080401; --bg2: #100602; --bg3: #190903; --bg4: #220d04;
+    --border:  rgba(255,128,0,0.05); --border2: rgba(255,128,0,0.14);
+    --text: #f0e8d8; --text2: #9a6830; --text3: #5a3c14;
+    --atm-r:255; --atm-g:128; --atm-b:0;
+    --team-stripe: linear-gradient(90deg,#ff8000,#cc5500,#00a0dc);
+    --team-wallpaper: radial-gradient(ellipse 75% 55% at 10% 15%,
+        rgba(255,128,0,0.09) 0%, transparent 60%),
+      radial-gradient(ellipse 45% 45% at 85% 75%,
+        rgba(0,160,220,0.04) 0%, transparent 55%),
+      linear-gradient(155deg,#080401 0%,#150702 50%,#080401 100%);
+  }
+
+  /* ── ASTON MARTIN ARAMCO ────────────────────────────────────────
+     British racing green. Understated elegance, raw torque.        */
+  body.theme-astonmartin {
+    --accent:        #00594f;
+    --accent2:       #cedc00;
+    --accent-glow:   rgba(0,89,79,0.12);
+    --bg:  #010604; --bg2: #030d08; --bg3: #05140c; --bg4: #081c11;
+    --border:  rgba(0,89,79,0.06); --border2: rgba(0,89,79,0.16);
+    --text: #c8e0d0; --text2: #3d7055; --text3: #1a4030;
+    --atm-r:0;   --atm-g:89;  --atm-b:79;
+    --team-stripe: linear-gradient(90deg,#00594f,#003d36,#cedc00);
+    --team-wallpaper: radial-gradient(ellipse 70% 60% at 20% 25%,
+        rgba(0,89,79,0.10) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 80% 70%,
+        rgba(206,220,0,0.04) 0%, transparent 55%),
+      linear-gradient(160deg,#010604 0%,#040e08 50%,#010604 100%);
+  }
+
+  /* ── BWT ALPINE F1 TEAM ─────────────────────────────────────────
+     Electric blue + hot pink. Bold duality, French flair.          */
+  body.theme-alpine {
+    --accent:        #0093d0;
+    --accent2:       #ff87bc;
+    --accent-glow:   rgba(0,147,208,0.11);
+    --bg:  #010609; --bg2: #020b12; --bg3: #03101b; --bg4: #051624;
+    --border:  rgba(0,147,208,0.05); --border2: rgba(0,147,208,0.14);
+    --text: #cce4f0; --text2: #3a7090; --text3: #1a4060;
+    --atm-r:0;   --atm-g:147; --atm-b:208;
+    --team-stripe: linear-gradient(90deg,#0093d0,#0060a0,#ff87bc);
+    --team-wallpaper: radial-gradient(ellipse 65% 55% at 20% 30%,
+        rgba(0,147,208,0.09) 0%, transparent 60%),
+      radial-gradient(ellipse 35% 40% at 80% 70%,
+        rgba(255,135,188,0.05) 0%, transparent 55%),
+      linear-gradient(150deg,#010609 0%,#020d16 50%,#010609 100%);
+  }
+
+  /* ── WILLIAMS RACING ────────────────────────────────────────────
+     Deep royal blue + white. Heritage, rebirth, grit.              */
+  body.theme-williams {
+    --accent:        #37bedd;
+    --accent2:       #ffffff;
+    --accent-glow:   rgba(55,190,221,0.10);
+    --bg:  #010408; --bg2: #020711; --bg3: #030a1a; --bg4: #050e24;
+    --border:  rgba(55,190,221,0.05); --border2: rgba(55,190,221,0.12);
+    --text: #cce4f2; --text2: #3a6888; --text3: #1a3850;
+    --atm-r:55;  --atm-g:190; --atm-b:221;
+    --team-stripe: linear-gradient(90deg,#37bedd,#1a90bb,#ffffff);
+    --team-wallpaper: radial-gradient(ellipse 60% 55% at 15% 20%,
+        rgba(55,190,221,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 30% 35% at 85% 75%,
+        rgba(255,255,255,0.025) 0%, transparent 50%),
+      linear-gradient(145deg,#010408 0%,#020810 50%,#010408 100%);
+  }
+
+  /* ── MONEYGRAM HAAS F1 ──────────────────────────────────────────
+     White-red-carbon. American muscle, stripped bare.              */
+  body.theme-haas {
+    --accent:        #e8172c;
+    --accent2:       #b0b0b0;
+    --accent-glow:   rgba(232,23,44,0.10);
+    --bg:  #070101; --bg2: #0f0202; --bg3: #170303; --bg4: #200404;
+    --border:  rgba(232,23,44,0.05); --border2: rgba(232,23,44,0.12);
+    --text: #f0d8d8; --text2: #884444; --text3: #502828;
+    --atm-r:232; --atm-g:23;  --atm-b:44;
+    --team-stripe: linear-gradient(90deg,#e8172c,#a00010,#b0b0b0);
+    --team-wallpaper: radial-gradient(ellipse 65% 50% at 20% 30%,
+        rgba(232,23,44,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 35% 35% at 80% 70%,
+        rgba(176,176,176,0.03) 0%, transparent 55%),
+      linear-gradient(155deg,#070101 0%,#120202 50%,#070101 100%);
+  }
+
+  /* ── STAKE F1 TEAM KICK SAUBER ──────────────────────────────────
+     Lime green acid on black. Toxic precision.                     */
+  body.theme-sauber {
+    --accent:        #52e252;
+    --accent2:       #b8ff00;
+    --accent-glow:   rgba(82,226,82,0.10);
+    --bg:  #010801; --bg2: #021202; --bg3: #031a03; --bg4: #042404;
+    --border:  rgba(82,226,82,0.05); --border2: rgba(82,226,82,0.13);
+    --text: #d0f0d0; --text2: #3a8040; --text3: #1a5020;
+    --atm-r:82;  --atm-g:226; --atm-b:82;
+    --team-stripe: linear-gradient(90deg,#52e252,#28b828,#b8ff00);
+    --team-wallpaper: radial-gradient(ellipse 70% 60% at 20% 25%,
+        rgba(82,226,82,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 80% 75%,
+        rgba(184,255,0,0.04) 0%, transparent 55%),
+      linear-gradient(150deg,#010801 0%,#031403 50%,#010801 100%);
+  }
+
+  /* ── VISA CASH APP RB ───────────────────────────────────────────
+     Dark navy, bright blue, gold accents. Junior opulence.         */
+  body.theme-rb {
+    --accent:        #6692ff;
+    --accent2:       #ffb800;
+    --accent-glow:   rgba(102,146,255,0.11);
+    --bg:  #010309; --bg2: #020512; --bg3: #03081c; --bg4: #050c26;
+    --border:  rgba(102,146,255,0.05); --border2: rgba(102,146,255,0.13);
+    --text: #ccd4f8; --text2: #4a5898; --text3: #242c58;
+    --atm-r:102; --atm-g:146; --atm-b:255;
+    --team-stripe: linear-gradient(90deg,#6692ff,#3355cc,#ffb800);
+    --team-wallpaper: radial-gradient(ellipse 68% 58% at 25% 28%,
+        rgba(102,146,255,0.09) 0%, transparent 60%),
+      radial-gradient(ellipse 38% 38% at 80% 72%,
+        rgba(255,184,0,0.04) 0%, transparent 55%),
+      linear-gradient(148deg,#010309 0%,#020614 50%,#010309 100%);
+  }
+
+  /* ── TEAM WALLPAPER: removed — plain dark bg, no screen tint ───── */
+  body.theme-mercedes,
+  body.theme-ferrari,
+  body.theme-redbull,
+  body.theme-mclaren,
+  body.theme-astonmartin,
+  body.theme-alpine,
+  body.theme-williams,
+  body.theme-haas,
+  body.theme-sauber,
+  body.theme-rb { background: var(--bg); }
+
+  /* ── TEAM SIDEBAR STRIPE ────────────────────────────────────────
+     The top 2px rule on the sidebar becomes the team livery stripe */
+  .sidebar::before {
+    background: var(--team-stripe, linear-gradient(90deg,transparent,var(--accent),transparent));
+  }
+
+  /* ── TEAM STAT-CARD LEFT RAIL ───────────────────────────────────
+     On hover, shows accent colour. With a second colour flash.     */
+  .stat-card:hover::before { background: var(--accent); }
+
+  /* ── PANEL CORNER BRACKET ACCENT ───────────────────────────────  */
+  .panel::before,.chart-wrap::before {
+    border-top-color: var(--accent); border-left-color: var(--accent);
+  }
+  .panel::after,.chart-wrap::after {
+    border-bottom-color: var(--accent); border-right-color: var(--accent);
+  }
+
+  /* ── SECONDARY ACCENT UTILITY CLASS ───────────────────────────  */
+  .accent2 { color: var(--accent2, var(--accent)); }
+
+  /* ── THEME CARD: F1 LIVERY STRIP ───────────────────────────────  */
+  .theme-card {
+    overflow: hidden;
+  }
+  .theme-livery {
+    height: 3px;
+    border-radius: 1px 1px 0 0;
+    margin: -10px -8px 8px;
+    opacity: 0.9;
+  }
+  .theme-team-badge {
+    font-family: var(--font-hud);
+    font-size: 8px;
+    letter-spacing: 1.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    opacity: 0.55;
+    margin-top: 3px;
+  }
+
+  /* ── THEME GRID: 5-column for 10 teams ─────────────────────────  */
+  .theme-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  @media (max-width: 900px) { .theme-grid { grid-template-columns: repeat(3,1fr); } }
+
+  /* ── ACTIVE THEME CARD GLOW ─────────────────────────────────────  */
+  .theme-card.active {
+    box-shadow: 0 0 0 1px var(--accent),
+                0 0 16px rgba(var(--atm-r),var(--atm-g),var(--atm-b),0.15);
+  }
+
+  /* ======== VISUAL ITERATION 7: ANIMATIONS & MOTION ======== */
+  @keyframes pageActivate {
+    from { opacity: 0; filter: blur(4px); }
+    to { opacity: 1; filter: blur(0); }
+  }
+  @keyframes slideUpFade {
+    from { opacity: 0; filter: blur(2px); transform: translateY(16px); }
+    to { opacity: 1; filter: blur(0); transform: translateY(0); }
+  }
+  @keyframes telemetryPulse {
+    0% { box-shadow: 0 0 0 0 var(--green); opacity: 1; }
+    70% { box-shadow: 0 0 0 8px rgba(0,0,0,0); opacity: 0.5; }
+    100% { box-shadow: 0 0 0 0 rgba(0,0,0,0); opacity: 1; }
+  }
+  @keyframes heroTimerBreathe {
+    0%, 100% { filter: drop-shadow(0 4px 16px rgba(0,0,0,0.8)) drop-shadow(0 0 4px var(--accent-glow)); }
+    50% { filter: drop-shadow(0 4px 16px rgba(0,0,0,0.8)) drop-shadow(0 0 12px var(--accent)); }
+  }
+  @keyframes textBreathe {
+    0%, 100% { text-shadow: 0 4px 16px rgba(0,0,0,0.8), 0 0 4px var(--accent-glow); }
+    50% { text-shadow: 0 4px 16px rgba(0,0,0,0.8), 0 0 16px var(--accent-glow), 0 0 4px var(--accent); }
+  }
+  @keyframes ambientDrift {
+    0% { transform: scale(1) translate(0, 0); }
+    50% { transform: scale(1.03) translate(-0.5%, -0.5%); }
+    100% { transform: scale(1) translate(0, 0); }
+  }
+
+  body{background:var(--bg);color:var(--text);font-family:var(--font-body);min-height:100vh;overflow-x:hidden;font-size:14px}
+  .app{display:flex;min-height:100vh}
+
+  /* ======================================================
+     VISUAL ITERATION 8 — ATMOSPHERIC SYSTEM
+     Elite F1 command center depth & ambient lighting
+     ====================================================== */
+
+  /* Root atmospheric container — sits behind everything */
+  .atm-root {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  /* ── FOG VOLUMES ──
+     Three slow-drifting radial gradients simulating ambient
+     light spill from data panels in a dark room.           */
+  .atm-fog-a,
+  .atm-fog-b,
+  .atm-fog-c {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(90px);
+    will-change: transform, opacity;
+  }
+
+  /* Primary: accent-tinted deep-left bloom */
+  .atm-fog-a {
+    width: 55vw; height: 55vw;
+    top: -15vw; left: -8vw;
+    background: radial-gradient(circle,
+      rgba(var(--atm-r), var(--atm-g), var(--atm-b), 0.055) 0%,
+      transparent 70%);
+    animation: fog-drift-a 28s ease-in-out infinite;
+  }
+
+  /* Secondary: warm-right glow, displaced */
+  .atm-fog-b {
+    width: 45vw; height: 45vw;
+    bottom: -10vw; right: -5vw;
+    background: radial-gradient(circle,
+      rgba(var(--atm-r), var(--atm-g), var(--atm-b), 0.03) 0%,
+      transparent 65%);
+    animation: fog-drift-b 36s ease-in-out infinite;
+    animation-delay: -12s;
+  }
+
+  /* Tertiary: low-center floor bounce */
+  .atm-fog-c {
+    width: 70vw; height: 35vw;
+    bottom: -12vw;
+    left: 15vw;
+    background: radial-gradient(ellipse,
+      rgba(var(--atm-r), var(--atm-g), var(--atm-b), 0.018) 0%,
+      transparent 60%);
+    animation: fog-drift-c 44s ease-in-out infinite;
+    animation-delay: -20s;
+  }
+
+  @keyframes fog-drift-a {
+    0%   { transform: translate(0,    0)    scale(1);    opacity: 0.7; }
+    33%  { transform: translate(3vw,  2vw)  scale(1.06); opacity: 0.9; }
+    66%  { transform: translate(-2vw, 4vw)  scale(0.96); opacity: 0.6; }
+    100% { transform: translate(0,    0)    scale(1);    opacity: 0.7; }
+  }
+  @keyframes fog-drift-b {
+    0%   { transform: translate(0,    0)    scale(1);    opacity: 0.6; }
+    40%  { transform: translate(-4vw, -2vw) scale(1.08); opacity: 0.85; }
+    70%  { transform: translate(2vw,  3vw)  scale(0.94); opacity: 0.5; }
+    100% { transform: translate(0,    0)    scale(1);    opacity: 0.6; }
+  }
+  @keyframes fog-drift-c {
+    0%   { transform: translateX(0)     scaleX(1);    opacity: 0.5; }
+    50%  { transform: translateX(-4vw)  scaleX(1.1);  opacity: 0.8; }
+    100% { transform: translateX(0)     scaleX(1);    opacity: 0.5; }
+  }
+
+  /* ── TELEMETRY GRID CANVAS ──
+     Drawn with JS: fine perspective grid, axis ticks       */
+  .atm-grid {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    opacity: 0.38;
+  }
+
+  /* ── PARTICLE FIELD ──
+     Drawn with JS: slow-drifting dust motes                */
+  .atm-particles {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    opacity: 0.6;
+  }
+
+  /* ── VIGNETTE ──
+     Deep corner darkening — pulls focus to center          */
+  .atm-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 90% 90% at 50% 50%,
+      transparent 35%,
+      rgba(0,0,0,0.55) 75%,
+      rgba(0,0,0,0.85) 100%
+    );
+  }
+
+  /* ── TOP SCAN LINE ──
+     Single pixel accent sweep — 1 pass per 14s             */
+  .atm-scanline {
+    position: absolute;
+    top: 0; left: 44px; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(var(--atm-r), var(--atm-g), var(--atm-b), 0.0) 10%,
+      rgba(var(--atm-r), var(--atm-g), var(--atm-b), 0.6) 50%,
+      rgba(var(--atm-r), var(--atm-g), var(--atm-b), 0.0) 90%,
+      transparent 100%);
+    animation: scan-sweep 14s linear infinite;
+    will-change: transform;
+  }
+  @keyframes scan-sweep {
+    from { transform: translateY(0); }
+    to   { transform: translateY(100vh); }
+  }
+
+  /* Ensure the entire .app and .main stack ABOVE atmosphere */
+  .app    { position: relative; z-index: 1; }
+  .sidebar{ z-index: 100; }
+  .main   { position: relative; z-index: 1; }
+
+  /* Per-page accent fog tinting via body class —
+     maps --accent RGB components for the fog volumes       */
+  body { --atm-r:0; --atm-g:210; --atm-b:190; }
+  body.theme-mercedes   { --atm-r:0;   --atm-g:210; --atm-b:190; }
+  body.theme-ferrari    { --atm-r:232; --atm-g:0;   --atm-b:45;  }
+  body.theme-redbull    { --atm-r:54;  --atm-g:113; --atm-b:198; }
+  body.theme-mclaren    { --atm-r:255; --atm-g:128; --atm-b:0;   }
+  body.theme-astonmartin{ --atm-r:0;   --atm-g:89;  --atm-b:79;  }
+  body.theme-alpine     { --atm-r:0;   --atm-g:147; --atm-b:208; }
+  body.theme-williams   { --atm-r:55;  --atm-g:190; --atm-b:221; }
+  body.theme-haas       { --atm-r:232; --atm-g:23;  --atm-b:44;  }
+  body.theme-sauber     { --atm-r:82;  --atm-g:226; --atm-b:82;  }
+  body.theme-rb         { --atm-r:102; --atm-g:146; --atm-b:255; }
+
+  /* ── PANEL DEPTH ENHANCEMENT ──
+     Subtle inner glow on every panel so they feel like
+     illuminated data modules floating above the dark field  */
+  .panel, .chart-wrap, .stat-card {
+    box-shadow:
+      0 8px 32px rgba(0,0,0,0.6),
+      0 2px 8px  rgba(0,0,0,0.4),
+      inset 0 1px 0 rgba(255,255,255,0.025);
+  }
+  .panel:hover, .chart-wrap:hover, .stat-card:hover {
+    box-shadow:
+      0 16px 48px rgba(0,0,0,0.7),
+      0 4px  12px rgba(0,0,0,0.5),
+      inset 0 1px 0 rgba(255,255,255,0.04),
+      inset 0 0  24px rgba(var(--atm-r), var(--atm-g), var(--atm-b), 0.04);
+  }
+
+  /* ── SIDEBAR ATMOSPHERIC DEPTH ──
+     Inner-right edge fade to reinforce that the sidebar
+     is a separate physical slab                             */
+  .sidebar {
+    background: linear-gradient(
+      180deg,
+      var(--bg2) 0%,
+      var(--bg)  60%,
+      var(--bg2) 100%
+    );
+    box-shadow:
+      inset -1px 0 0 rgba(255,255,255,0.015),
+      4px 0 32px rgba(0,0,0,0.8),
+      8px 0 64px rgba(0,0,0,0.4);
+  }
+
+  /* PAGE BACKGROUND: each page gets a very faint directional
+     gradient so they don't look identical                   */
+  /* Page backgrounds: neutral — tint removed */
+  #page-home, #page-session, #page-telemetry, #page-subjects { background: transparent; }
+
+  /* ======================================================
+     END ATMOSPHERIC SYSTEM
+     ====================================================== */
+
+  /* ======== SIDEBAR — TELEMETRY RAIL ======== */
+  .sidebar{
+    width:44px;
+    background:var(--bg);
+    border-right:1px solid var(--border);
+    box-shadow:inset -1px 0 0 rgba(255,255,255,0.01), 4px 0 24px rgba(0,0,0,0.6);
+    display:flex;flex-direction:column;align-items:center;
+    padding:0;gap:0;
+    position:fixed;top:0;left:0;height:100vh;z-index:100;
+    overflow:hidden;
+  }
+  .sidebar::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.5;z-index:2;}
+  .sidebar-logo{width:100%;display:flex;flex-direction:column;align-items:center;padding:18px 0 14px;gap:10px;position:relative;}
+  .sidebar-logo::after{content:'';position:absolute;bottom:0;left:8px;right:8px;height:1px;background:linear-gradient(90deg,transparent,var(--border2),transparent);}
+  .logo{font-family:var(--font-hud);font-size:8px;font-weight:800;color:var(--accent);letter-spacing:4px;opacity:.7;writing-mode:vertical-rl;text-orientation:mixed;display:block;}
+  .nav-track{display:flex;flex-direction:column;align-items:center;width:100%;padding:10px 0;gap:0;}
+  .nav-btn{width:44px;height:42px;border:none;border-radius:0;background:transparent;color:var(--text3);cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative;transition:color .22s ease;outline:none;}
+  .nav-indicator{position:absolute;left:0;top:50%;width:2px;height:16px;background:var(--accent);border-radius:0 2px 2px 0;transform:translateY(-50%) scaleY(0);transform-origin:center;transition:transform .4s cubic-bezier(.16,1,.3,1);box-shadow:2px 0 6px var(--accent-glow),0 0 2px var(--accent);}
+  .nav-btn::after{content:'';position:absolute;inset:6px 7px;border-radius:2px;background:rgba(255,255,255,0.03);opacity:0;transform:scale(.85);transition:opacity .3s ease,transform .3s cubic-bezier(.16,1,.3,1);pointer-events:none;}
+  .nav-btn:hover{color:var(--text)}
+  .nav-btn:hover::after{opacity:1;transform:scale(1)}
+  .nav-btn:hover .nav-indicator{transform:translateY(-50%) scaleY(.4);opacity:.4}
+  .nav-btn.active{color:var(--accent)}
+  .nav-btn.active .nav-indicator{transform:translateY(-50%) scaleY(1)}
+  .nav-btn.active::after{opacity:0}
+  .nav-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;position:relative;z-index:1;transition:transform .4s cubic-bezier(.16,1,.3,1);}
+  .nav-btn:hover svg{transform:scale(1.12)}
+  .nav-btn.active svg{filter:drop-shadow(0 0 4px rgba(var(--accent), 0.5));}
+  @keyframes hud-breathe{0%,100%{filter:drop-shadow(0 0 2px var(--accent)) opacity(1)}50%{filter:drop-shadow(0 0 6px var(--accent)) opacity(.85)}}
+  .nav-btn.active svg{animation:hud-breathe 4s ease-in-out infinite;}
+  .nav-tooltip{position:absolute;left:52px;top:50%;transform:translateY(-50%) translateX(-6px);background:var(--bg3);border:1px solid var(--border2);border-left:2px solid var(--accent);padding:4px 10px;border-radius:0 var(--r) var(--r) 0;font-size:9px;letter-spacing:2px;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s ease,transform .3s cubic-bezier(.16,1,.3,1);font-family:var(--font-hud);font-weight:700;color:var(--text);z-index:200; box-shadow: 4px 4px 12px rgba(0,0,0,0.5);}
+  .nav-tooltip::before{content:'';position:absolute;left:-5px;top:50%;transform:translateY(-50%);width:3px;height:3px;border-radius:50%;background:var(--accent);}
+  .nav-btn:hover .nav-tooltip{opacity:1;transform:translateY(-50%) translateX(0)}
+  .sidebar-footer{display:flex;flex-direction:column;align-items:center;padding:10px 0 14px;gap:4px;width:100%;position:relative;}
+  .sidebar-footer::before{content:'';position:absolute;top:0;left:8px;right:8px;height:1px;background:linear-gradient(90deg,transparent,var(--border2),transparent);}
+  .mode-dot{width:20px;height:2px;border-radius:0;background:var(--accent);margin:4px auto 4px;opacity:.65;box-shadow:0 0 4px var(--accent-glow);transition:background .4s ease;}
+  @keyframes sector-pulse{0%,100%{opacity:.4}50%{opacity:.9}}
+  .mode-dot{animation:sector-pulse 3s ease-in-out infinite}
+  .spacer{flex:1}
+
+  /* MAIN CONTENT */
+  .main{margin-left:44px;flex:1;min-height:100vh;overflow-y:auto}
+  .page{display:none;padding:20px 24px;min-height:100vh;}
+  .page.active{display:block;animation:pageActivate .5s cubic-bezier(0.16, 1, 0.3, 1) forwards;}
+
+  /* Panel Activation Staggers */
+  .page.active .stat-card,
+  .page.active .panel,
+  .page.active .chart-wrap,
+  .page.active .subject-card,
+  .page.active .dump-item,
+  .page.active .cal-cell,
+  .page.active .settings-section {
+    animation: slideUpFade 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  .page.active .grid4 > div:nth-child(1) { animation-delay: 0.05s; }
+  .page.active .grid4 > div:nth-child(2) { animation-delay: 0.10s; }
+  .page.active .grid4 > div:nth-child(3) { animation-delay: 0.15s; }
+  .page.active .grid4 > div:nth-child(4) { animation-delay: 0.20s; }
+  
+  .page.active .grid2 > div:nth-child(1) { animation-delay: 0.08s; }
+  .page.active .grid2 > div:nth-child(2) { animation-delay: 0.16s; }
+  
+  .page.active .grid3 > div:nth-child(1) { animation-delay: 0.05s; }
+  .page.active .grid3 > div:nth-child(2) { animation-delay: 0.10s; }
+  .page.active .grid3 > div:nth-child(3) { animation-delay: 0.15s; }
+
+  /* TACTICAL PANELS & CARDS (Premium Shadows & Atmosphere) */
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r); position: relative; }
+  .card-glow { background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--r); box-shadow: inset 0 0 12px var(--accent-glow), 0 4px 12px rgba(0,0,0,0.4); position: relative; }
+  
+  .panel, .chart-wrap {
+    background: linear-gradient(180deg, var(--bg2) 0%, var(--bg3) 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--r2);
+    padding: 16px;
+    position: relative;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.01), 0 8px 24px rgba(0,0,0,0.5);
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: box-shadow, border-color;
+  }
+  .panel:hover, .chart-wrap:hover {
+    border-color: var(--border2);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.02), 0 12px 32px rgba(0,0,0,0.6), inset 0 0 20px var(--accent-glow);
+  }
+  /* Corner Brackets / Crosshairs */
+  .panel::before, .chart-wrap::before {
+    content: ''; position: absolute; top: -1px; left: -1px; width: 6px; height: 6px;
+    border-top: 1px solid var(--accent); border-left: 1px solid var(--accent); opacity: 0.6; pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  .panel::after, .chart-wrap::after {
+    content: ''; position: absolute; bottom: -1px; right: -1px; width: 6px; height: 6px;
+    border-bottom: 1px solid var(--accent); border-right: 1px solid var(--accent); opacity: 0.6; pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  .panel:hover::before, .chart-wrap:hover::before, .panel:hover::after, .chart-wrap:hover::after {
+    opacity: 1;
+  }
+
+  .panel-title {
+    font-family: var(--font-hud); font-size: 10px; letter-spacing: 3px; color: var(--text2);
+    text-transform: uppercase; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; font-weight: 700;
+    border-bottom: 1px solid var(--border); padding-bottom: 8px;
+  }
+  .panel-title::before { content: ''; width: 3px; height: 10px; background: var(--accent); opacity: 0.8; }
+
+  /* STAT CARD (Telemetry Modules) */
+  .stat-card {
+    background: linear-gradient(180deg, var(--bg2) 0%, var(--bg3) 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--r2);
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    will-change: transform, box-shadow, border-color;
+  }
+  .stat-card::after {
+    content: ''; position: absolute; top: 0; right: 0; width: 0; height: 0;
+    border-top: 8px solid var(--border2); border-left: 8px solid transparent; opacity: 0.4;
+  }
+  .stat-card::before { /* Left border telemetry rail */
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+    background: var(--border2); transition: background .4s ease, box-shadow .4s ease;
+  }
+  .stat-card:hover { border-color: var(--border2); transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0,0,0,0.5), inset 0 0 12px var(--accent-glow); }
+  .stat-card:hover::before { background: var(--accent); box-shadow: 0 0 6px var(--accent-glow); }
+  
+  .stat-val{font-family:var(--font-hud);font-size:24px;font-weight:800;color:var(--text);line-height:1; text-shadow: 0 2px 8px rgba(0,0,0,0.8); transition: text-shadow 0.4s ease;}
+  .stat-card:hover .stat-val { text-shadow: 0 4px 12px rgba(0,0,0,0.8), 0 0 8px var(--accent-glow); color:var(--accent); }
+  .stat-label{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);margin-top:6px;font-family:var(--font-mono); opacity:0.9;}
+  .stat-sub{font-size:10px;color:var(--text3);margin-top:6px;font-family:var(--font-mono);border-top:1px solid var(--border);padding-top:6px;}
+
+  /* TYPOGRAPHY */
+  h1{font-family:var(--font-hud);font-size:18px;font-weight:800;letter-spacing:2px;color:var(--text)}
+  h2{font-family:var(--font-hud);font-size:12px;font-weight:700;letter-spacing:2px;color:var(--text)}
+  .mono{font-family:var(--font-mono)}
+  .label{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--text3);font-family:var(--font-mono)}
+  .accent{color:var(--accent)}
+
+  /* GRID */
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+
+  /* BUTTONS */
+  .btn{border:1px solid transparent;padding:7px 14px;border-radius:var(--r);font-family:var(--font-hud);font-size:11px;font-weight:700;letter-spacing:1.5px;cursor:pointer;transition:all .3s cubic-bezier(.16,1,.3,1);display:inline-flex;align-items:center;gap:6px;text-transform:uppercase; background:var(--bg3); color:var(--text2); border-color:var(--border2);}
+  .btn:hover{background:var(--bg4); color:var(--text); border-color:var(--border2); transform:translateY(-1px);}
+  .btn-primary{background:var(--accent);color:var(--bg); border-color:var(--accent); text-shadow: none;}
+  .btn-primary:hover{filter:brightness(1.15); box-shadow: 0 4px 12px var(--accent-glow); transform:translateY(-2px);}
+  .btn-outline{background:transparent;color:var(--accent);border:1px solid var(--border2);}
+  .btn-outline:hover{border-color:var(--accent); background:var(--accent-glow);}
+  .btn-ghost{background:transparent;color:var(--text3);border:1px solid transparent;}
+  .btn-ghost:hover{border-color:var(--border2);color:var(--text2); background:var(--surface2);}
+  .btn-danger{background:transparent;color:var(--red);border:1px solid var(--border2);}
+  .btn-danger:hover{border-color:var(--red); background:var(--red-glow);}
+
+  /* INPUTS */
+  input[type=text],input[type=number],textarea,select{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--r);color:var(--text);font-family:var(--font-mono);font-size:12px;padding:7px 10px;outline:none;transition:border-color .3s ease, box-shadow .3s ease;width:100%; box-shadow: inset 0 2px 6px rgba(0,0,0,0.3);}
+  input[type=text]:focus,input[type=number]:focus,textarea:focus,select:focus{border-color:var(--accent); box-shadow: inset 0 2px 6px rgba(0,0,0,0.3), 0 0 0 1px var(--accent-glow);}
+  input[type=range]{-webkit-appearance:none;width:100%;height:2px;background:var(--border2);border-radius:0;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:0;background:var(--accent);cursor:pointer; transform: rotate(45deg); box-shadow: 0 0 6px rgba(0,0,0,0.5); transition: transform 0.2s cubic-bezier(.16,1,.3,1), box-shadow 0.2s ease;}
+  input[type=range]::-webkit-slider-thumb:hover{transform: rotate(45deg) scale(1.2); box-shadow: 0 0 10px var(--accent);}
+  select option{background:var(--bg2)}
+  textarea{resize:vertical;min-height:70px}
+
+  /* TAGS */
+  .tag{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:2px;font-size:10px;font-family:var(--font-hud);font-weight:700;letter-spacing:1px;text-transform:uppercase}
+  .tag-cyan{background:var(--cyan-glow);color:var(--cyan);border:1px solid rgba(0,229,255,.2)}
+  .tag-red{background:var(--red-glow);color:var(--red);border:1px solid rgba(239,26,45,.2)}
+  .tag-amber{background:var(--amber-glow);color:var(--amber);border:1px solid rgba(255,128,0,.2)}
+  .tag-purple{background:var(--purple-glow);color:var(--purple);border:1px solid rgba(176,82,255,.2)}
+  .tag-green{background:var(--green-glow);color:var(--green);border:1px solid rgba(0,210,190,.2)}
+
+  /* PROGRESS BAR */
+  .progress-track{background:var(--bg4);border-radius:1px;height:2px;overflow:hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);}
+  .progress-bar{height:100%;border-radius:1px;background:var(--accent);transition:width .8s cubic-bezier(0.16, 1, 0.3, 1);}
+
+  /* DIVIDER */
+  .divider{height:1px;background:repeating-linear-gradient(90deg, var(--border2) 0, var(--border2) 2px, transparent 2px, transparent 6px);margin:14px 0}
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:var(--bg)}
+  ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--text3)}
+
+  /* ======== HOME PAGE ======== */
+  .hud-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px}
+  .hud-header-left h1{font-size:16px;letter-spacing:3px; color:var(--text);}
+  .hud-header-left p{color:var(--text3);font-size:11px;margin-top:3px;font-family:var(--font-mono)}
+  
+  .streak-badge {
+    display: flex; align-items: center; gap: 8px;
+    background: linear-gradient(90deg, var(--bg3) 0%, transparent 100%);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--amber);
+    border-radius: var(--r);
+    padding: 6px 12px;
+  }
+  .streak-badge span{font-family:var(--font-hud);font-size:16px;font-weight:700;color:var(--amber)}
+  
+  .mini-metric {
+    background: var(--bg3); border: 1px solid var(--border); border-left: 2px solid var(--border2);
+    border-radius: var(--r); padding: 10px 12px; position: relative; transition: all 0.3s cubic-bezier(.16,1,.3,1);
+  }
+  .mini-metric:hover { border-color: var(--accent); box-shadow: 0 4px 12px rgba(0,0,0,0.3); transform: translateY(-2px); }
+  .mini-metric .val{font-family:var(--font-hud);font-size:16px;font-weight:700;color:var(--text)}
+  .mini-metric .lbl{font-size:9px;letter-spacing:2px;color:var(--text3);font-family:var(--font-mono)}
+  
+  .session-item { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); transition: all 0.3s ease; }
+  .session-item:last-child{border-bottom:none}
+  .session-item:hover { background: var(--surface); padding-left: 8px; }
+  .session-dot { width: 3px; height: 12px; border-radius: 0; flex-shrink:0; transition: transform 0.3s cubic-bezier(.16,1,.3,1); } /* Tactical Bar */
+  .session-item:hover .session-dot { transform: scaleY(1.4); }
+  .session-info{flex:1}
+  .session-info .subj{font-weight:700;font-size:13px;font-family:var(--font-hud);letter-spacing:.5px; color:var(--text)}
+  .session-info .time{font-size:10px;color:var(--text3);font-family:var(--font-mono);margin-top:1px}
+  .session-dur{font-family:var(--font-hud);font-size:13px;font-weight:700;color:var(--text2)}
+  
+  .momentum-bar{display:flex;align-items:center;gap:3px;margin-top:6px}
+  .momentum-seg{height:4px;flex:1;border-radius:0;background:var(--bg4); border: 1px solid var(--border); transition: background 0.6s cubic-bezier(.16,1,.3,1);}
+  .momentum-seg.filled{background:var(--accent); border-color: var(--accent); box-shadow: 0 0 4px var(--accent-glow);}
+  
+  .rank-badge {
+    display: flex; align-items: center; gap: 12px;
+    background: linear-gradient(90deg, var(--surface2) 0%, transparent 100%);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    border-radius: var(--r);
+    padding: 12px 16px;
+    transition: all 0.4s cubic-bezier(.16,1,.3,1);
+  }
+  .rank-badge:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.3); border-color: var(--border2); transform: translateY(-2px); }
+  .rank-icon{font-family:var(--font-hud);font-size:22px;font-weight:900;color:var(--accent)}
+  .rank-info .rank-name{font-family:var(--font-hud);font-size:12px;font-weight:800;color:var(--text);letter-spacing:2px}
+  .rank-info .rank-xp{font-size:10px;color:var(--text3);font-family:var(--font-mono);margin-top:3px}
+  .xp-bar{margin-top:6px}
+
+  /* ======== FOCUS SESSION PAGE ======== */
+  #page-session{background:var(--bg);position:relative;overflow:hidden}
+  .session-bg{position:fixed;top:0;left:44px;right:0;bottom:0;opacity:.05;background-size:cover;background-position:center;z-index:0;pointer-events:none;animation:ambientDrift 40s ease-in-out infinite;}
+  .session-content{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:20px}
+  
+  /* Top Row Subj & Cycles */
+  .session-top-row{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:800px;margin:0 auto 14px}
+  .session-subject-badge {
+    display: flex; align-items: center; gap: 8px; background: var(--bg3);
+    border: 1px solid var(--border); border-radius: var(--r); padding: 6px 12px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.01);
+    transition: all 0.3s cubic-bezier(.16,1,.3,1);
+  }
+  .session-subject-badge:hover { border-color: var(--border2); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+  .subject-color-dot{width:8px;height:8px;border-radius:0;flex-shrink:0; transition: background 0.4s ease;}
+  .cycles-row{display:flex;gap:4px;align-items:center}
+  .cycle-dot{width:16px;height:4px;border-radius:0;background:var(--bg4);border:1px solid var(--border2); transition: all 0.4s cubic-bezier(.16,1,.3,1);}
+  .cycle-dot.done{background:var(--accent);border-color:var(--accent); box-shadow: 0 0 6px var(--accent-glow);}
+  .cycle-dot.active{background:transparent;border-color:var(--accent);animation:pulse-cycle 2s cubic-bezier(.16,1,.3,1) infinite;}
+  @keyframes pulse-cycle{0%,100%{box-shadow:0 0 2px var(--accent)}50%{box-shadow:0 0 8px var(--accent)}}
+  
+  /* Hero Timer Section */
+  .timer-wrap.hero-timer { display:flex; flex-direction:column; align-items:center; margin: 6vh auto 4vh; }
+  .timer-wrap.hero-timer .timer-ring-wrap { position:relative; width:380px; height:380px; margin:0 auto; }
+  .timer-wrap.hero-timer .timer-ring-wrap svg { position:absolute; top:0; left:0; width:100%; height:100%; animation: heroTimerBreathe 4s ease-in-out infinite; }
+  .timer-wrap.hero-timer .timer-center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; }
+  .timer-wrap.hero-timer .timer-display { font-family:var(--font-hud); font-size:84px; font-weight:800; color:var(--text); letter-spacing:2px; line-height:1; animation: textBreathe 4s ease-in-out infinite; }
+  .timer-wrap.hero-timer .timer-mode-label { font-family:var(--font-mono); font-size:14px; letter-spacing:6px; color:var(--accent); text-transform:uppercase; margin-top:8px; opacity:0.9; transition: color 0.4s ease;}
+  
+  /* Controls */
+  .timer-controls { display:flex; align-items:center; gap:20px; margin-top:40px; }
+  .ctrl-btn { width:54px; height:54px; border-radius:50%; border:1px solid var(--border2); background:var(--surface2); color:var(--text); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all .3s cubic-bezier(.16,1,.3,1); font-size:20px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+  .ctrl-btn:hover { border-color:var(--accent); color:var(--accent); background:var(--surface); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.6), inset 0 0 8px var(--accent-glow); }
+  .ctrl-btn.play { width:76px; height:76px; background:var(--accent); color:var(--bg); border-color:var(--accent); box-shadow: 0 4px 16px var(--accent-glow); }
+  .ctrl-btn.play:hover { filter:brightness(1.15); transform:translateY(-4px) scale(1.02); box-shadow: 0 12px 32px var(--accent-glow); color: var(--bg); }
+  .ctrl-btn svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition: transform 0.3s cubic-bezier(.16,1,.3,1); }
+  .ctrl-btn:hover svg { transform: scale(1.1); }
+  .ctrl-btn.play svg { width:30px; height:30px; fill:var(--bg); stroke:none; }
+  
+  #timer-ring { transition:stroke-dashoffset 1s linear, stroke 0.6s cubic-bezier(.16,1,.3,1); }
+
+  /* Top Right Configuration Menu */
+  .pomodoro-menu-wrap { position:absolute; top:20px; right:24px; z-index:100; }
+  .pomo-config-btn { width:44px; height:44px; background:var(--bg3); border:1px solid var(--border2); border-radius:var(--r); color:var(--text3); cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.3s cubic-bezier(.16,1,.3,1); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+  .pomo-config-btn:hover { border-color:var(--accent); color:var(--accent); transform:translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.6); }
+  .pomo-config-btn svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.5; transition: transform 0.3s ease; }
+  .pomo-config-btn:hover svg { transform: rotate(90deg); }
+  
+  .pomo-dropdown {
+    position:absolute; top:54px; right:0; width:280px; background:rgba(11, 14, 21, 0.98); backdrop-filter:blur(16px);
+    border:1px solid var(--border2); border-radius:var(--r); padding:16px;
+    box-shadow:0 12px 40px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.05);
+    opacity:0; pointer-events:none; transform:translateY(-8px) scale(0.98); filter: blur(2px); transition:all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .pomo-dropdown::before { content: ''; position: absolute; top: -1px; left: -1px; width: 6px; height: 6px; border-top: 1px solid var(--accent); border-left: 1px solid var(--accent); pointer-events: none; opacity: 0.6; }
+  .pomo-dropdown::after { content: ''; position: absolute; bottom: -1px; right: -1px; width: 6px; height: 6px; border-bottom: 1px solid var(--accent); border-right: 1px solid var(--accent); pointer-events: none; opacity: 0.6; }
+  .pomo-dropdown.show { opacity:1; pointer-events:auto; transform:translateY(0) scale(1); filter: blur(0); }
+  
+  .pomo-dropdown .preset-tabs { display:flex; flex-direction:column; gap:4px; background:transparent; padding:0; }
+  .pomo-dropdown .preset-tab { width:100%; text-align:left; padding:10px 14px; border:1px solid transparent; border-radius:var(--r); margin-bottom:4px; display:flex; justify-content:space-between; align-items:center; background:var(--bg2); color:var(--text2); cursor:pointer; font-family:var(--font-hud); font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; transition:all .3s cubic-bezier(.16,1,.3,1); border:1px solid var(--border); }
+  .pomo-dropdown .preset-tab:hover { background:var(--bg3); border-color:var(--border2); color:var(--text); transform: translateX(2px); }
+  .pomo-dropdown .preset-tab.active { border-color:var(--accent); background:var(--accent-glow); color:var(--text); transform: translateX(4px); }
+  .pomo-dropdown .preset-tab.active::after { content:''; width:4px; height:4px; border-radius:0; background:var(--accent); box-shadow:0 0 4px var(--accent); transition: transform 0.3s cubic-bezier(.16,1,.3,1); }
+  
+  #custom-sliders .grid3 { display:flex; flex-direction:column; gap:12px; }
+  .custom-inputs-box { background:var(--bg2); padding:14px; border-radius:var(--r); border:1px solid var(--border); box-shadow: inset 0 2px 8px rgba(0,0,0,0.4); position: relative; transition: all 0.4s ease;}
+  .custom-inputs-box::after { content: ''; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 6px solid var(--border2); border-left: 6px solid transparent; opacity: 0.5; }
+
+  /* Dump Fab & Misc */
+  .floating-dump{position:fixed;bottom:20px;right:20px;z-index:200}
+  .dump-fab{width:44px;height:44px;border-radius:0;background:var(--accent);color:var(--bg);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:20px;transition:all .3s cubic-bezier(.16,1,.3,1); box-shadow: 0 4px 16px rgba(0,0,0,0.5);}
+  .dump-fab:hover{transform:translateY(-4px) scale(1.05); box-shadow: 0 8px 24px var(--accent-glow);}
+  .dump-fab svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round; transition: transform 0.3s cubic-bezier(.16,1,.3,1);}
+  .dump-fab:hover svg { transform: scale(1.1) rotate(-10deg); }
+
+  /* ======== TELEMETRY ======== */
+  .telemetry-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .gauge-card{background:linear-gradient(180deg, var(--bg2) 0%, var(--bg3) 100%);border:1px solid var(--border);border-radius:var(--r2);padding:14px;text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.3); transition: all 0.4s cubic-bezier(.16,1,.3,1);}
+  .gauge-card:hover{transform: translateY(-2px); border-color: var(--border2); box-shadow:0 8px 20px rgba(0,0,0,0.5);}
+  .gauge-wrap{position:relative;width:100px;height:60px;margin:0 auto 6px}
+  .gauge-wrap svg{width:100%;height:100%}
+  .gauge-val{font-family:var(--font-hud);font-size:19px;font-weight:700;color:var(--accent); text-shadow: 0 0 8px var(--accent-glow); transition: text-shadow 0.3s ease;}
+  .gauge-card:hover .gauge-val { text-shadow: 0 0 16px var(--accent-glow); }
+  .gauge-label{font-size:9px;letter-spacing:2px;color:var(--text3);font-family:var(--font-mono);text-transform:uppercase;margin-top:3px}
+  .heatmap-grid{display:grid;grid-template-columns:repeat(52,1fr);gap:2px;margin-top:6px}
+  .heat-cell{width:100%;aspect-ratio:1;border-radius:0;background:var(--bg4);cursor:pointer;transition:all .3s cubic-bezier(.16,1,.3,1); border:1px solid rgba(255,255,255,0.02);}
+  .heat-cell:hover{opacity:1; border-color:var(--accent); transform: scale(1.2); box-shadow: 0 0 8px var(--accent-glow); z-index: 2;}
+
+  /* ======== SUBJECTS ======== */
+  .subject-card {
+    background: linear-gradient(180deg, var(--bg2) 0%, var(--bg3) 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 16px;
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: pointer;
+    position: relative;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    will-change: transform, box-shadow, border-color;
+  }
+  .subject-card::before { /* Left border telemetry rail */
+    content: ''; position: absolute; top: 0; left: 0; bottom: 0; width: 2px;
+    background: var(--subj-color, var(--accent)); transition: box-shadow 0.4s ease;
+  }
+  .subject-card::after { /* Tactical corner detail */
+    content: ''; position: absolute; bottom: 0; right: 0; width: 0; height: 0;
+    border-bottom: 6px solid var(--border2); border-left: 6px solid transparent; opacity: 0.5; transition: opacity 0.4s ease;
+  }
+  .subject-card:hover {
+    border-color: var(--border2);
+    transform: translateY(-4px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.02), 0 12px 24px rgba(0,0,0,0.5);
+  }
+  .subject-card:hover::before { box-shadow: 0 0 8px var(--subj-color, var(--accent)); }
+  .subject-card:hover::after { opacity: 1; border-bottom-color: var(--subj-color, var(--accent)); }
+  
+  .subject-header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .subject-icon{width:34px;height:34px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;font-size:16px; background:var(--bg4); border:1px solid var(--border); transition: all 0.4s ease;}
+  .subject-card:hover .subject-icon { border-color: var(--subj-color, var(--accent)); box-shadow: inset 0 0 8px rgba(var(--subj-color, 255,255,255), 0.2); }
+  .subject-name{font-family:var(--font-hud);font-size:13px;font-weight:700;letter-spacing:1px; color:var(--text);}
+  .subject-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+  .subject-stat{text-align:center; background:var(--bg4); padding:6px 0; border-radius:var(--r); border:1px solid var(--border); transition: border-color 0.4s ease;}
+  .subject-card:hover .subject-stat { border-color: var(--border2); }
+  .subject-stat .v{font-family:var(--font-hud);font-size:14px;font-weight:700;color:var(--text)}
+  .subject-stat .l{font-size:9px;color:var(--text3);font-family:var(--font-mono);letter-spacing:1px; margin-top:2px;}
+  .add-subject-btn {
+    border: 1px dashed var(--border2); background: rgba(255,255,255,0.01); border-radius: var(--r);
+    padding: 14px; cursor: pointer; width: 100%; color: var(--text3);
+    font-family: var(--font-hud); font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    text-transform: uppercase; transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1); display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .add-subject-btn:hover{border-color:var(--accent);color:var(--accent); background:rgba(255,255,255,0.03); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3);}
+
+  /* ======== BRAIN DUMP ======== */
+  .dump-input-row{display:flex;gap:6px;margin-bottom:14px}
+  .dump-item {
+    display: flex; align-items: flex-start; gap: 10px; padding: 12px;
+    background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r);
+    margin-bottom: 8px; transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1); position: relative;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  .dump-item::after { content: ''; position: absolute; bottom: 0; right: 0; width: 0; height: 0; border-bottom: 6px solid var(--border2); border-left: 6px solid transparent; opacity: 0.3; transition: all 0.4s ease;}
+  .dump-item:hover { border-color: var(--border2); box-shadow: 0 6px 16px rgba(0,0,0,0.4); transform: translateX(2px); }
+  .dump-item:hover::after { opacity: 1; border-bottom-color: var(--accent); }
+  .dump-item.pinned {
+    border-left: 2px solid var(--amber); background: linear-gradient(90deg, rgba(255,128,0,0.05) 0%, transparent 100%);
+  }
+  .dump-item-content{flex:1}
+  .dump-item-text{font-size:13px;line-height:1.4; color:var(--text);}
+  .dump-item-meta{display:flex;align-items:center;gap:6px;margin-top:6px}
+  .dump-time{font-size:10px;color:var(--text3);font-family:var(--font-mono)}
+  .dump-item.completed .dump-item-text{opacity:.4;text-decoration:line-through}
+  .icon-btn{background:transparent;border:none;color:var(--text3);cursor:pointer;padding:4px;border-radius:2px;transition:all .3s cubic-bezier(.16,1,.3,1);display:flex;align-items:center}
+  .icon-btn:hover{color:var(--text); background:var(--surface2); transform: scale(1.1);}
+  .icon-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ======== CALENDAR ======== */
+  .cal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+  .cal-day-label{text-align:center;font-family:var(--font-mono);font-size:9px;letter-spacing:2px;color:var(--text3);padding:6px 0;text-transform:uppercase}
+  
+  .cal-cell {
+    aspect-ratio: 1; border-radius: 0; background: var(--bg3); border: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; transition: all .3s cubic-bezier(0.16, 1, 0.3, 1); position: relative; font-size: 12px; font-family: var(--font-mono);
+  }
+  .cal-cell:hover { border-color: var(--border2); background: var(--surface2); transform: scale(1.05); z-index: 2; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+  .cal-cell.today {
+    border-color: var(--accent); color: var(--accent); font-weight: 700;
+  }
+  .cal-cell.has-session::after {
+    content: ''; position: absolute; bottom: 2px; right: 2px; width: 4px; height: 4px;
+    border-radius: 0; background: var(--accent); transform: none; left: auto;
+    transition: transform 0.3s ease;
+  }
+  .cal-cell:hover.has-session::after { transform: scale(1.5); }
+  .cal-cell.other-month{opacity:.3}
+  .cal-cell.streak{background:rgba(255,255,255,0.02)}
+
+  /* ======== SETTINGS ======== */
+  .settings-section{margin-bottom:24px}
+  .settings-section-title {
+    font-family: var(--font-hud); font-size: 10px; letter-spacing: 3px; color: var(--text2);
+    text-transform: uppercase; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    font-weight: 700; display: flex; align-items: center; gap: 8px;
+  }
+  .settings-section-title::before { content: ''; width: 3px; height: 10px; background: var(--accent); opacity: 0.8; }
+  
+  .setting-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--border); transition: background 0.3s ease; }
+  .setting-row:hover { background: linear-gradient(90deg, var(--surface) 0%, transparent 100%); }
+  .setting-row:last-child{border-bottom:none}
+  .setting-label{font-size:13px;font-weight:700;font-family:var(--font-hud);letter-spacing:.5px; color:var(--text);}
+  .setting-desc{font-size:10px;color:var(--text3);margin-top:2px;font-family:var(--font-mono)}
+  .toggle{position:relative;width:38px;height:20px;flex-shrink:0}
+  .toggle input{opacity:0;width:0;height:0}
+  .toggle-slider{position:absolute;inset:0;background:var(--bg4);border-radius:2px;cursor:pointer;transition:.3s cubic-bezier(.16,1,.3,1);border:1px solid var(--border2)}
+  .toggle-slider::before{content:'';position:absolute;width:14px;height:14px;left:2px;top:2px;background:var(--text3);border-radius:1px;transition:.3s cubic-bezier(.16,1,.3,1)}
+  .toggle input:checked+.toggle-slider{background:var(--accent-glow);border-color:var(--accent)}
+  .toggle input:checked+.toggle-slider::before{transform:translateX(18px);background:var(--accent); box-shadow: 0 0 6px var(--accent);}
+  .mode-selector{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:3px}
+  
+  .theme-card, .mode-card {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 10px 8px; cursor: pointer; transition: all .4s cubic-bezier(.16,1,.3,1); text-align: center;
+    position: relative; box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  .theme-card:hover, .mode-card:hover { border-color: var(--border2); transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0,0,0,0.4); }
+  .theme-card.active, .mode-card.active {
+    border-color: var(--accent); background: linear-gradient(180deg, var(--surface2) 0%, transparent 100%);
+  }
+  .theme-card.active::after, .mode-card.active::after {
+    content: ''; position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%);
+    width: 40%; height: 2px; background: var(--accent); box-shadow: 0 0 6px var(--accent-glow); transition: width 0.4s ease;
+  }
+  .theme-card:hover.active::after, .mode-card:hover.active::after { width: 60%; }
+  
+  .mode-card .mode-name{font-family:var(--font-hud);font-size:10px;letter-spacing:1px;font-weight:700;margin-top:6px;text-transform:uppercase; color:var(--text);}
+  .color-preview{width:16px;height:16px;border-radius:2px;margin:0 auto 4px; box-shadow: 0 0 4px rgba(0,0,0,0.5); transition: transform 0.4s ease;}
+  .mode-card:hover .color-preview { transform: scale(1.2); }
+
+  /* ======== MODAL ======== */
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:500;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px); transition: opacity 0.3s ease;}
+  .modal-overlay.open{display:flex; animation: pageActivate 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;}
+  
+  .modal {
+    background: linear-gradient(180deg, var(--bg2) 0%, var(--bg3) 100%);
+    border: 1px solid var(--border2); /* technical framing */
+    border-radius: var(--r);
+    padding: 24px;
+    max-width: 440px; width: 90%; max-height: 90vh; overflow-y: auto;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.05);
+    position: relative;
+    transform: scale(0.95); transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .modal-overlay.open .modal { transform: scale(1); }
+  .modal::before {
+    content: ''; position: absolute; top: -1px; left: -1px; width: 12px; height: 12px;
+    border-top: 2px solid var(--accent); border-left: 2px solid var(--accent); pointer-events: none; opacity:0.8;
+  }
+  .modal::after {
+    content: ''; position: absolute; bottom: -1px; right: -1px; width: 12px; height: 12px;
+    border-bottom: 2px solid var(--accent); border-right: 2px solid var(--accent); pointer-events: none; opacity:0.8;
+  }
+  .modal-title {
+    font-family: var(--font-hud); font-size: 14px; font-weight: 800; letter-spacing: 3px;
+    margin-bottom: 20px; text-transform: uppercase; border-bottom: 1px solid var(--border);
+    padding-bottom: 8px; color: var(--text); display: flex; align-items: center; gap: 8px;
+  }
+  .modal-title::before { content: ''; width: 4px; height: 14px; background: var(--accent); opacity: 0.8; }
+  
+  .form-group{margin-bottom:16px}
+  .form-label{font-size:9px;letter-spacing:2px;color:var(--text3);font-family:var(--font-mono);text-transform:uppercase;margin-bottom:6px;display:block}
+  .color-picker-row{display:flex;gap:8px;flex-wrap:wrap}
+  .color-option{width:28px;height:28px;border-radius:2px;cursor:pointer;border:2px solid transparent;transition:all .3s cubic-bezier(.16,1,.3,1); box-shadow: 0 2px 4px rgba(0,0,0,0.5);}
+  .color-option.selected{border-color:var(--text);transform:scale(1.15); box-shadow: 0 4px 8px rgba(0,0,0,0.8), 0 0 8px currentColor;}
+  .color-option:hover{transform: scale(1.1);}
+  .icon-picker-row{display:flex;gap:8px;flex-wrap:wrap}
+  .icon-option{width:36px;height:36px;border-radius:var(--r);background:var(--bg4);border:1px solid var(--border);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;transition:all .3s cubic-bezier(.16,1,.3,1);}
+  .icon-option:hover{border-color:var(--border2); transform:translateY(-2px);}
+  .icon-option.selected{border-color:var(--accent);background:var(--accent-glow); color:var(--accent); transform:translateY(-2px); box-shadow: 0 4px 12px var(--accent-glow);}
+
+  /* MISC */
+  .badge{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:2px;font-size:9px;font-family:var(--font-hud);font-weight:700;letter-spacing:1px;text-transform:uppercase}
+  .dot-live{width:5px;height:5px;border-radius:0;background:var(--green);animation:telemetryPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;}
+  .flex-row{display:flex;align-items:center;gap:10px}
+  .flex-row-sb{display:flex;align-items:center;justify-content:space-between}
+  .mb4{margin-bottom:4px}
+  .mb8{margin-bottom:8px}
+  .mb12{margin-bottom:12px}
+  .mb16{margin-bottom:16px}
+  .mb20{margin-bottom:20px}
+  .mt8{margin-top:8px}
+  .mt12{margin-top:12px}
+  .mt16{margin-top:16px}
+  .mt20{margin-top:20px}
+  .gap8{gap:8px}
+  .gap12{gap:12px}
+  .gap16{gap:16px}
+  .w100{width:100%}
+  .text-right{text-align:right}
+  .pointer{cursor:pointer}
+  .font-hud{font-family:var(--font-hud)}
+
+  /* Mini chart bars */
+  .bar-chart-mini{display:flex;align-items:flex-end;gap:2px;height:40px}
+  .bar-mini{flex:1;background:var(--bg4);border-radius:0;position:relative;transition:background .3s ease, height 1s cubic-bezier(.16,1,.3,1);min-width:3px;border-top:1px solid var(--border)}
+  .bar-mini.fill{background:var(--accent);opacity:.65;border-color:var(--accent)}
+  .bar-mini.fill:last-child{opacity:1; box-shadow: 0 -2px 8px var(--accent-glow);}
+
+  /* Notification toast */
+  .toast{position:fixed;bottom:70px;right:20px;background:var(--bg3);border:1px solid var(--border2);border-left:2px solid var(--accent);border-radius:var(--r);padding:10px 16px;font-family:var(--font-mono);font-size:11px;color:var(--text);z-index:1000;transition:opacity .4s cubic-bezier(.16,1,.3,1), transform .4s cubic-bezier(.16,1,.3,1);opacity:0;pointer-events:none; box-shadow: 0 8px 24px rgba(0,0,0,0.6); transform: translateY(10px);}
+  .toast.show{opacity:1; transform: translateY(0);}
+
+  canvas{display:block}
+
+  /* QUOTE DISPLAY */
+  .quote-bar{width:100%;max-width:760px;margin:12px auto 0;text-align:center;padding:8px 16px;font-family:var(--font-mono);font-size:11px;color:var(--text3);letter-spacing:.5px;font-style:italic;position:relative;z-index:1;opacity:.65;transition:opacity .4s ease, color .4s ease;}
+  .quote-bar:hover{opacity:1; color:var(--text2);}
+
+  /* SOUND INDICATOR */
+  .sound-indicator{display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:9px;color:var(--text3)}
+  .sound-bar{width:2px;border-radius:0;background:var(--accent);animation:soundAnim 0.8s ease-in-out infinite alternate; transition: all 0.3s ease;}
+  .sound-bar:nth-child(2){height:7px;animation-delay:.1s}
+  .sound-bar:nth-child(3){height:12px;animation-delay:.2s}
+  .sound-bar:nth-child(4){height:9px;animation-delay:.3s}
+  .sound-bar:nth-child(5){height:5px;animation-delay:.4s}
+  @keyframes soundAnim{from{opacity:.3;transform:scaleY(.4)}to{opacity:1;transform:scaleY(1); box-shadow: 0 0 4px var(--accent);}}
+  .sound-indicator.muted .sound-bar{animation:none;opacity:.2;height:3px; box-shadow: none;}
+
+  /* THEME GRID */
+  .theme-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .theme-preview{height:20px;border-radius:1px;margin-bottom:6px; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05); transition: transform 0.4s ease;}
+  .theme-card:hover .theme-preview { transform: scale(1.05); }
+  .theme-name{font-family:var(--font-mono);font-size:8px;letter-spacing:1px;color:var(--text);text-transform:uppercase}
+  /* ================================================================
+     EXÁMENES SYSTEM — Full Feature
+     ================================================================ */
+
+  /* ── Dashboard widget ──────────────────────────────────────────── */
+  .exams-dashboard-section {
+    margin-top: 14px;
+  }
+  .exams-section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .exams-section-title {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--font-hud); font-size: 9px; font-weight: 800;
+    letter-spacing: 3px; color: var(--text2); text-transform: uppercase;
+  }
+  .pulse-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--red, #e8394a);
+    animation: exam-pulse 2s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  @keyframes exam-pulse {
+    0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(232,57,74,0.4); }
+    50%      { opacity: .6; box-shadow: 0 0 0 5px rgba(232,57,74,0); }
+  }
+
+  /* ── Exam card (dashboard) ──────────────────────────────────────── */
+  .exam-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    border-radius: var(--r2); padding: 12px 14px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 16px; transition: border-color .15s ease;
+    margin-bottom: 6px;
+  }
+  .exam-card:hover { border-color: var(--border2); border-left-color: var(--accent); }
+  .exam-card.today-state {
+    border-left-color: var(--amber, #e8a820);
+    background: rgba(232,168,32,0.04);
+    animation: exam-today-border 2s ease-in-out infinite;
+  }
+  @keyframes exam-today-border {
+    0%,100% { border-left-color: var(--amber, #e8a820); }
+    50%      { border-left-color: rgba(232,168,32,0.3); }
+  }
+  .exam-card-left { flex: 1; min-width: 0; }
+  .exam-type-badge {
+    display: inline-flex; align-items: center; padding: 1px 7px;
+    border-radius: 2px; border: 1px solid var(--border2);
+    font-family: var(--font-hud); font-size: 8px; font-weight: 800;
+    letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent);
+    margin-bottom: 5px;
+  }
+  .exam-card-title {
+    font-family: var(--font-hud); font-size: 13px; font-weight: 800;
+    color: var(--text); letter-spacing: .5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .exam-card-meta {
+    display: flex; align-items: center; gap: 10px; margin-top: 4px;
+    font-family: var(--font-mono); font-size: 10px; color: var(--text3);
+  }
+  .exam-card-meta span { display: flex; align-items: center; gap: 4px; }
+  .exam-card-desc {
+    font-size: 11px; color: var(--text3); margin-top: 3px;
+    font-family: var(--font-mono); line-height: 1.4;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 340px;
+  }
+
+  /* ── Segmented countdown ─────────────────────────────────────── */
+  .exam-countdown {
+    display: flex; align-items: flex-end; gap: 4px; flex-shrink: 0;
+  }
+  .cd-unit {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .cd-box {
+    background: var(--bg4); border: 1px solid var(--border2);
+    border-radius: 2px; padding: 4px 7px;
+    font-family: var(--font-hud); font-size: 17px; font-weight: 800;
+    color: var(--accent); letter-spacing: 1px; line-height: 1;
+    min-width: 36px; text-align: center;
+    transition: color .3s ease;
+  }
+  .cd-box.urgent { color: var(--red, #e8394a); border-color: rgba(232,57,74,.3); }
+  .cd-box.today  { color: var(--amber, #e8a820); border-color: rgba(232,168,32,.3); }
+  .cd-label {
+    font-family: var(--font-mono); font-size: 7px; letter-spacing: 2px;
+    color: var(--text3); text-transform: uppercase;
+  }
+  .cd-sep {
+    font-family: var(--font-hud); font-size: 16px; font-weight: 800;
+    color: var(--border2); margin-bottom: 10px; line-height: 1;
+  }
+
+  /* ── Full Exams Page ─────────────────────────────────────────── */
+  #page-exams .exam-page-grid {
+    display: grid; grid-template-columns: 1fr 360px; gap: 14px;
+    align-items: start;
+  }
+  @media (max-width:900px) {
+    #page-exams .exam-page-grid { grid-template-columns: 1fr; }
+  }
+
+  /* Create form panel */
+  .exam-form-panel {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: var(--r2); padding: 16px; position: sticky; top: 20px;
+  }
+  .exam-form-panel .panel-title { margin-bottom: 14px; }
+
+  /* Tabs */
+  .exam-tabs {
+    display: flex; gap: 0; margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .exam-tab {
+    padding: 7px 14px; font-family: var(--font-hud); font-size: 10px;
+    font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--text3); background: transparent; border: none;
+    border-bottom: 2px solid transparent; cursor: pointer;
+    transition: all .15s ease; margin-bottom: -1px;
+  }
+  .exam-tab:hover { color: var(--text2); }
+  .exam-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Exam list items (full page) */
+  .exam-list-item {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-left: 2px solid transparent;
+    border-radius: var(--r2); padding: 12px 14px;
+    margin-bottom: 6px; cursor: pointer;
+    transition: all .15s ease;
+    display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start;
+  }
+  .exam-list-item:hover { border-color: var(--border2); transform: translateX(2px); }
+  .exam-list-item.pending   { border-left-color: var(--accent); }
+  .exam-list-item.approved  { border-left-color: var(--green, #38c878); }
+  .exam-list-item.failed    { border-left-color: var(--red, #e8394a); }
+  .exam-list-item.today-state { border-left-color: var(--amber, #e8a820); }
+
+  .exam-status-badge {
+    display: inline-flex; align-items: center; padding: 2px 7px;
+    border-radius: 2px; font-family: var(--font-hud); font-size: 8px;
+    font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;
+  }
+  .exam-status-badge.pending  { color: var(--accent); background: var(--accent-glow); border: 1px solid var(--accent); }
+  .exam-status-badge.approved { color: var(--green, #38c878); background: rgba(56,200,120,.08); border: 1px solid rgba(56,200,120,.25); }
+  .exam-status-badge.failed   { color: var(--red, #e8394a); background: rgba(232,57,74,.08); border: 1px solid rgba(232,57,74,.25); }
+  .exam-status-badge.today-state { color: var(--amber, #e8a820); background: rgba(232,168,32,.08); border: 1px solid rgba(232,168,32,.25); }
+
+  .exam-grade-display {
+    font-family: var(--font-hud); font-size: 20px; font-weight: 900;
+    text-align: right; line-height: 1;
+  }
+  .exam-grade-display.approved { color: var(--green, #38c878); }
+  .exam-grade-display.failed   { color: var(--red, #e8394a); }
+
+  /* Empty state */
+  .exam-empty {
+    padding: 32px 0; text-align: center;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text3);
+    letter-spacing: 1px;
+  }
+
+  /* Custom type input (shown when 'Otro' is selected) */
+  #exam-custom-type-wrap { display: none; margin-top: 6px; }
+
+  /* History grade avg */
+  .exam-avg-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--r); padding: 10px 14px; margin-bottom: 12px;
+  }
+  .exam-avg-val {
+    font-family: var(--font-hud); font-size: 28px; font-weight: 900;
+    color: var(--accent); line-height: 1;
+  }
+  .exam-avg-label { font-family: var(--font-mono); font-size: 9px; color: var(--text3); letter-spacing: 2px; }
+
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<!-- ======== ATMOSPHERIC SYSTEM ======== -->
+<div class="atm-root" id="atm-root" aria-hidden="true">
+  <!-- Depth field — slow radial fog volumes -->
+  <div class="atm-fog-a"></div>
+  <div class="atm-fog-b"></div>
+  <div class="atm-fog-c"></div>
+  <!-- Telemetry grid texture -->
+  <canvas class="atm-grid" id="atm-grid"></canvas>
+  <!-- Particle field -->
+  <canvas class="atm-particles" id="atm-particles"></canvas>
+  <!-- Vignette -->
+  <div class="atm-vignette"></div>
+  <!-- Top scan line -->
+  <div class="atm-scanline"></div>
+</div>
+
+<nav class="sidebar">
+  <div class="sidebar-logo">
+    <span class="logo">OC</span>
+  </div>
+
+  <div class="nav-track">
+    <button class="nav-btn active" onclick="nav('home')" id="nav-home">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span class="nav-tooltip">CENTRO DE MANDO</span>
+    </button>
+    <button class="nav-btn" onclick="nav('session')" id="nav-session">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span class="nav-tooltip">SESIÓN DE ENFOQUE</span>
+    </button>
+    <button class="nav-btn" onclick="nav('telemetry')" id="nav-telemetry">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span class="nav-tooltip">TELEMETRÍA</span>
+    </button>
+    <button class="nav-btn" onclick="nav('subjects')" id="nav-subjects">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span class="nav-tooltip">MATERIAS</span>
+    </button>
+    <button class="nav-btn" onclick="nav('dump')" id="nav-dump">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      <span class="nav-tooltip">DESCARGA MENTAL</span>
+    </button>
+    <button class="nav-btn" onclick="nav('calendar')" id="nav-calendar">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span class="nav-tooltip">CALENDARIO</span>
+    </button>
+    <button class="nav-btn" onclick="nav('exams')" id="nav-exams">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span class="nav-tooltip">EXÁMENES</span>
+    </button>
+  </div>
+
+  <div class="spacer"></div>
+
+  <div class="sidebar-footer">
+    <div class="mode-dot" id="mode-dot"></div>
+    <button class="nav-btn" onclick="nav('settings')" id="nav-settings">
+      <span class="nav-indicator"></span>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="nav-tooltip">CONFIGURACIÓN</span>
+    </button>
+  </div>
+</nav>
+
+<!-- MAIN CONTENT -->
+<div class="main">
+
+<!-- ===== HOME PAGE ===== -->
+<div class="page active" id="page-home">
+  <div class="hud-header">
+    <div class="hud-header-left">
+      <h1>CENTRO DE <span class="accent">MANDO</span></h1>
+      <p id="home-date" class="mono"></p>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="streak-badge">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color:var(--amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        <span id="home-streak">0</span>
+        <span style="font-size:11px;color:var(--text3);font-family:var(--font-mono)">DÍAS DE RACHA</span>
+      </div>
+      <button class="btn btn-primary" onclick="nav('session')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        INICIAR SESIÓN
+      </button>
+    </div>
+  </div>
+
+  <div class="grid4 mb20" id="home-stats"></div>
+
+  <div class="grid2 mb20">
+    <div class="panel">
+      <div class="panel-title">IMPULSO DE ENFOQUE</div>
+      <div id="home-momentum"></div>
+      <div class="bar-chart-mini mt12" id="home-week-bars"></div>
+      <div style="display:flex;justify-content:space-between;margin-top:6px" id="home-week-labels"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">RANGO Y PROGRESIÓN</div>
+      <div class="rank-badge mb12" id="home-rank"></div>
+      <div class="label mb4">PROGRESO DE XP</div>
+      <div class="progress-track"><div class="progress-bar" id="home-xp-bar" style="width:0%"></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:6px">
+        <span class="mono" style="font-size:11px;color:var(--text3)" id="home-xp-cur">0 XP</span>
+        <span class="mono" style="font-size:11px;color:var(--text3)" id="home-xp-next">1000 XP</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="panel-title">SESIONES RECIENTES</div>
+      <div id="home-recent-sessions"><p class="mono" style="color:var(--text3);font-size:13px;text-align:center;padding:20px 0">Sin sesiones aún. ¡Lanza tu primera sesión!</p></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">DISTRIBUCIÓN POR MATERIA</div>
+      <canvas id="home-subject-chart" height="180" role="img" aria-label="Subject study time distribution">Study time by subject</canvas>
+    </div>
+  </div>
+
+  <!-- UPCOMING EXAMS DASHBOARD SECTION -->
+  <div class="exams-dashboard-section">
+    <div class="exams-section-header">
+      <div class="exams-section-title">
+        <span class="pulse-dot"></span>
+        PRÓXIMOS EXÁMENES
+      </div>
+      <button class="btn btn-ghost" onclick="nav('exams')" style="font-size:9px;padding:4px 10px">VER TODOS →</button>
+    </div>
+    <div id="home-upcoming-exams"></div>
+  </div>
+</div>
+
+<!-- ===== FOCUS SESSION PAGE ===== -->
+<div class="page" id="page-session">
+  <div class="session-bg" id="session-bg"></div>
+  <div class="session-content">
+
+    <!-- POMODORO TOP RIGHT CONFIG MENU -->
+    <div class="pomodoro-menu-wrap">
+      <button class="pomo-config-btn" onclick="document.getElementById('pomo-dropdown').classList.toggle('show')">
+        <svg viewBox="0 0 24 24"><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+      </button>
+      <div class="pomo-dropdown" id="pomo-dropdown">
+        <div class="label mb12" style="color:var(--text2); border-bottom:1px solid var(--border); padding-bottom:8px;">MODO DE SESIÓN</div>
+        
+        <div class="preset-tabs" id="preset-tabs">
+          <button class="preset-tab active" onclick="selectPreset('popular',this); document.getElementById('pomo-dropdown').classList.remove('show')">POPULAR</button>
+          <button class="preset-tab" onclick="selectPreset('medium',this); document.getElementById('pomo-dropdown').classList.remove('show')">MEDIO</button>
+          <button class="preset-tab" onclick="selectPreset('extended',this); document.getElementById('pomo-dropdown').classList.remove('show')">EXTENDIDO</button>
+          <button class="preset-tab" onclick="selectPreset('custom',this)">PERSONALIZADO</button>
+        </div>
+
+        <div id="custom-sliders" style="display:none" class="mt12">
+          <div class="custom-inputs-box">
+            <div class="grid3">
+              <div>
+                <div class="label mb4">ENFOQUE: <span id="cus-focus-val" style="color:var(--text)">25</span>m</div>
+                <input type="range" min="5" max="120" step="5" id="cus-focus" oninput="updateCustom()">
+              </div>
+              <div>
+                <div class="label mb4">DESCANSO: <span id="cus-break-val" style="color:var(--text)">5</span>m</div>
+                <input type="range" min="2" max="30" step="1" id="cus-break" oninput="updateCustom()">
+              </div>
+              <div>
+                <div class="label mb4">D. LARGO: <span id="cus-long-val" style="color:var(--text)">15</span>m</div>
+                <input type="range" min="5" max="45" step="5" id="cus-long" oninput="updateCustom()">
+              </div>
+              <div>
+                <div class="label mb4">CICLOS: <span id="cus-cycles-val" style="color:var(--text)">4</span></div>
+                <input type="range" min="1" max="10" step="1" id="cus-cycles" value="4" oninput="document.getElementById('cus-cycles-val').textContent=this.value; timer.maxCycles=parseInt(this.value); updateCycles();">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex-row-sb mt16" style="border-top:1px solid var(--border); padding-top:12px;">
+          <div class="label">INICIO AUTOMÁTICO</div>
+          <label class="toggle">
+            <input type="checkbox" id="autostart-toggle" onchange="saveSettings()">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOP ROW (SUBJECT & CYCLES) -->
+    <div class="session-top-row">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="session-subject-badge" id="session-subject-display">
+          <div class="subject-color-dot" id="session-subj-dot" style="background:var(--accent)"></div>
+          <span class="mono" style="font-size:13px;font-weight:600;color:var(--text)" id="session-subj-name">Seleccionar Materia</span>
+        </div>
+        <select id="session-subject-select" style="width:160px;font-size:12px;padding:8px 12px" onchange="updateSessionSubject()">
+          <option value="">Sin Materia</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:center;gap:16px">
+        <div>
+          <div class="label mb4">CICLO</div>
+          <div class="cycles-row" id="cycles-row"></div>
+        </div>
+        <div class="flex-row">
+          <div class="dot-live"></div>
+          <span class="mono" style="font-size:11px;color:var(--green)">ACTIVO</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN TIMER HERO -->
+    <div class="timer-wrap hero-timer">
+      <div class="timer-ring-wrap">
+        <svg viewBox="0 0 260 260" fill="none">
+          <!-- Outer border -->
+          <circle cx="130" cy="130" r="126" stroke="var(--border)" stroke-width="1"/>
+          <!-- Telemetry ticks -->
+          <circle cx="130" cy="130" r="118" stroke="var(--border2)" stroke-width="2" stroke-dasharray="2 10.36" transform="rotate(-90 130 130)"/>
+          <!-- Track ring -->
+          <circle cx="130" cy="130" r="118" stroke="var(--surface2)" stroke-width="12"/>
+          <!-- Active Progress ring -->
+          <circle cx="130" cy="130" r="118" id="timer-ring" stroke-width="12" stroke-linecap="round" fill="none"
+            stroke-dasharray="741" stroke-dashoffset="741" transform="rotate(-90 130 130)"/>
+        </svg>
+        <div class="timer-center">
+          <div class="timer-display" id="timer-display">25:00</div>
+          <div class="timer-mode-label" id="timer-mode-label">FOCUS</div>
+        </div>
+      </div>
+      
+      <div class="timer-controls">
+        <button class="ctrl-btn" onclick="resetTimer()" title="Reiniciar">
+          <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.36"/></svg>
+        </button>
+        <button class="ctrl-btn play" id="play-btn" onclick="toggleTimer()">
+          <svg id="play-icon" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- PRESET INFO (Subtle) -->
+    <div id="preset-info" style="display:flex;gap:24px;align-items:center;justify-content:center;margin-bottom:20px;opacity:0.75;pointer-events:none;"></div>
+
+    <!-- QUOTE BAR -->
+    <div class="quote-bar" id="session-quote">— Iniciando sistema de enfoque —</div>
+
+    <!-- SESSION OBJECTIVE -->
+    <div style="width:100%;max-width:600px;margin:20px auto 0;">
+      <input type="text" id="session-objective" placeholder="OBJETIVO DE SESIÓN (¿en qué estás trabajando?)" style="text-align:center;font-size:14px;letter-spacing:1px;background:rgba(0,0,0,.3);border-color:rgba(255,255,255,.1);padding:14px;">
+    </div>
+  </div>
+
+  <!-- FLOATING BRAIN DUMP -->
+  <div class="floating-dump">
+    <button class="dump-fab" onclick="quickDump()" title="Descarga Mental Rápida">
+      <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- ===== TELEMETRY PAGE ===== -->
+<div class="page" id="page-telemetry">
+  <div class="hud-header">
+    <div>
+      <h1>PANEL DE <span class="accent">TELEMETRÍA</span></h1>
+      <p class="mono" style="color:var(--text3);font-size:12px;margin-top:4px">MONITOREO DE RENDIMIENTO EN TIEMPO REAL</p>
+    </div>
+    <div class="flex-row">
+      <div class="dot-live"></div>
+      <span class="mono" style="font-size:11px;color:var(--green)">SISTEMAS EN LÍNEA</span>
+    </div>
+  </div>
+
+  <!-- GAUGES -->
+  <div class="telemetry-grid mb20" id="telemetry-gauges"></div>
+
+  <!-- CHARTS ROW -->
+  <div class="grid2 mb20">
+    <div class="chart-wrap">
+      <div class="panel-title">HORAS DE ENFOQUE SEMANALES</div>
+      <div style="position:relative;height:200px">
+        <canvas id="tel-weekly-chart" role="img" aria-label="Weekly focus hours bar chart">Weekly study hours</canvas>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <div class="panel-title">DISTRIBUCIÓN POR MATERIA</div>
+      <div style="position:relative;height:200px">
+        <canvas id="tel-subject-chart" role="img" aria-label="Subject time distribution pie chart">Subject distribution</canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEATMAP -->
+  <div class="chart-wrap mb20">
+    <div class="panel-title">MAPA DE CALOR — ÚLTIMAS 52 SEMANAS</div>
+    <div style="overflow-x:auto">
+      <div id="heatmap-container" style="min-width:700px">
+        <div class="heatmap-grid" id="heatmap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TREND + RADAR -->
+  <div class="grid2">
+    <div class="chart-wrap">
+      <div class="panel-title">MINUTOS DIARIOS — ÚLTIMAS 2 SEMANAS</div>
+      <div style="position:relative;height:180px">
+        <canvas id="tel-trend-chart" role="img" aria-label="Focus score trend over time">Focus score trend</canvas>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <div class="panel-title">SESIONES POR MATERIA</div>
+      <div style="position:relative;height:180px">
+        <canvas id="tel-radar-chart" role="img" aria-label="Performance radar chart">Performance metrics radar</canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SUBJECTS PAGE ===== -->
+<div class="page" id="page-subjects">
+  <div class="hud-header">
+    <div>
+      <h1>MATERIAS DE <span class="accent">ESTUDIO</span></h1>
+      <p class="mono" style="color:var(--text3);font-size:12px;margin-top:4px">GESTIONA TUS DOMINIOS DE CONOCIMIENTO</p>
+    </div>
+    <button class="btn btn-outline" onclick="openSubjectModal()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      AGREGAR MATERIA
+    </button>
+  </div>
+  <div class="grid3" id="subjects-grid"></div>
+</div>
+
+<!-- ===== BRAIN DUMP PAGE ===== -->
+<div class="page" id="page-dump">
+  <div class="hud-header">
+    <div>
+      <h1>DESCARGA <span class="accent">MENTAL</span></h1>
+      <p class="mono" style="color:var(--text3);font-size:12px;margin-top:4px">CAPTURA PENSAMIENTOS SIN FRICCIÓN</p>
+    </div>
+    <div class="flex-row gap8">
+      <span class="tag tag-amber" id="dump-count">0 NOTAS</span>
+      <span class="tag tag-cyan" id="dump-pinned-count">0 FIJADAS</span>
+    </div>
+  </div>
+
+  <div class="dump-input-row">
+    <input type="text" id="dump-input" placeholder="CAPTURA UN PENSAMIENTO..." style="font-size:14px;letter-spacing:.5px" onkeydown="if(event.key==='Enter')addDumpNote()">
+    <button class="btn btn-primary" onclick="addDumpNote()" style="white-space:nowrap">CAPTURAR</button>
+  </div>
+
+  <div class="flex-row gap8 mb16">
+    <button class="btn btn-ghost" style="font-size:11px" onclick="filterDump('all')" id="filter-all">TODAS</button>
+    <button class="btn btn-ghost" style="font-size:11px" onclick="filterDump('pinned')" id="filter-pinned">FIJADAS</button>
+    <button class="btn btn-ghost" style="font-size:11px" onclick="filterDump('explore')" id="filter-explore">EXPLORAR DESPUÉS</button>
+    <button class="btn btn-ghost" style="font-size:11px" onclick="filterDump('completed')" id="filter-completed">COMPLETADAS</button>
+  </div>
+
+  <div id="dump-list" class="dump-list"></div>
+</div>
+
+<!-- ===== CALENDAR PAGE ===== -->
+<div class="page" id="page-calendar">
+  <div class="hud-header">
+    <div>
+      <h1>CALENDARIO DE <span class="accent">ESTUDIO</span></h1>
+      <p class="mono" style="color:var(--text3);font-size:12px;margin-top:4px">HISTORIAL Y PLANIFICACIÓN DE SESIONES</p>
+    </div>
+    <div class="flex-row">
+      <button class="btn btn-ghost" style="font-size:20px;padding:8px 14px" onclick="calPrev()">‹</button>
+      <span class="font-hud" id="cal-month-label" style="font-size:14px;letter-spacing:2px;min-width:160px;text-align:center"></span>
+      <button class="btn btn-ghost" style="font-size:20px;padding:8px 14px" onclick="calNext()">›</button>
+    </div>
+  </div>
+
+  <div class="grid4 mb20" id="cal-stats"></div>
+
+  <div class="panel">
+    <div class="cal-header" style="margin-bottom:8px">
+      <div class="cal-grid" style="margin-bottom:0">
+        <div class="cal-day-label">LUN</div>
+        <div class="cal-day-label">MAR</div>
+        <div class="cal-day-label">MIÉ</div>
+        <div class="cal-day-label">JUE</div>
+        <div class="cal-day-label">VIE</div>
+        <div class="cal-day-label">SÁB</div>
+        <div class="cal-day-label">DOM</div>
+      </div>
+    </div>
+    <div class="cal-grid" id="cal-grid"></div>
+  </div>
+
+  <div class="panel mt16" id="cal-day-detail" style="display:none">
+    <div class="panel-title" id="cal-detail-title">DÍA SELECCIONADO</div>
+    <div id="cal-detail-content"></div>
+  </div>
+</div>
+
+<!-- ===== SETTINGS PAGE ===== -->
+<div class="page" id="page-settings">
+  <div class="hud-header">
+    <div>
+      <h1>CONFIGURACIÓN <span class="accent">DEL SISTEMA</span></h1>
+      <p class="mono" style="color:var(--text3);font-size:12px;margin-top:4px">CONFIGURA TU CABINA DE MANDO</p>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <div class="settings-section">
+        <div class="settings-section-title">MODO DE ESTUDIO</div>
+        <div class="mode-selector" id="mode-selector"></div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">CONSTRUCTOR — TEMA DE EQUIPO F1</div>
+        <div class="theme-grid" id="theme-selector"></div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">INTERFAZ</div>
+        <div class="setting-row">
+          <div><div class="setting-label">Animaciones</div><div class="setting-desc">Habilitar efectos de movimiento</div></div>
+          <label class="toggle"><input type="checkbox" id="set-animations" checked onchange="saveSettings()"><span class="toggle-slider"></span></label>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-label">Efectos de Brillo</div><div class="setting-desc">Intensidad del resplandor neón</div></div>
+          <label class="toggle"><input type="checkbox" id="set-glow" checked onchange="saveSettings()"><span class="toggle-slider"></span></label>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-label">Inicio Automático</div><div class="setting-desc">Comenzar siguiente pomodoro automáticamente</div></div>
+          <label class="toggle"><input type="checkbox" id="set-autostart" onchange="syncAutostart()"><span class="toggle-slider"></span></label>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">SONIDO</div>
+        <div class="setting-row">
+          <div><div class="setting-label">Sonidos del Sistema</div><div class="setting-desc">Alertas sonoras procedurales</div></div>
+          <label class="toggle"><input type="checkbox" id="set-sound" checked onchange="saveSoundSettings()"><span class="toggle-slider"></span></label>
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-label">Volumen</div><div class="setting-desc" id="vol-display">70%</div></div>
+          <input type="range" min="0" max="100" value="70" id="set-volume" style="width:120px" oninput="saveSoundSettings()">
+        </div>
+        <div class="setting-row">
+          <div><div class="setting-label">Probar Sonido</div><div class="setting-desc">Reproducir muestra de alerta</div></div>
+          <button class="btn btn-ghost" onclick="testSound()" style="font-size:11px">▶ PROBAR</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">FONDO DE SESIÓN</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="bg-selector"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="settings-section">
+        <div class="settings-section-title">CITAS MOTIVACIONALES</div>
+        <div class="setting-row">
+          <div><div class="setting-label">Mostrar Citas</div><div class="setting-desc">Frases durante la sesión de enfoque</div></div>
+          <label class="toggle"><input type="checkbox" id="set-quotes" checked onchange="saveSettings()"><span class="toggle-slider"></span></label>
+        </div>
+        <div class="form-group mt12">
+          <label class="form-label">AGREGAR CITA PERSONALIZADA</label>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="custom-quote-input" placeholder="Tu frase motivacional...">
+            <button class="btn btn-outline" onclick="addCustomQuote()" style="white-space:nowrap;font-size:11px">AGREGAR</button>
+          </div>
+        </div>
+        <div id="custom-quotes-list" style="margin-top:12px"></div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">LOGROS</div>
+        <div id="achievements-list"></div>
+      </div>
+      <div class="settings-section">
+        <div class="settings-section-title">ZONA HORARIA</div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Zona horaria</div>
+            <div class="setting-desc">Usada para el countdown de exámenes</div>
+          </div>
+          <select id="set-timezone" style="width:200px;font-size:11px" onchange="saveSettings()">
+            <option value="auto">Detección automática</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">DATOS</div>
+        <div class="setting-row">
+          <div><div class="setting-label">Exportar Datos</div><div class="setting-desc">Descargar datos de estudio como JSON</div></div>
+          <button class="btn btn-ghost" onclick="exportData()" style="font-size:11px">EXPORTAR</button>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Importar Datos</div>
+            <div class="setting-desc">Restaurar desde un backup .json exportado</div>
+          </div>
+          <button class="btn btn-ghost" onclick="triggerImport()" style="font-size:11px">IMPORTAR</button>
+        </div>
+        <input type="file" id="import-file-input" accept=".json,application/json"
+               style="display:none" onchange="handleImportFile(event)">
+        <div class="setting-row">
+          <div><div class="setting-label" style="color:var(--red)">Reiniciar Estadísticas</div><div class="setting-desc">Borrar todo el historial de estudio</div></div>
+          <button class="btn btn-danger" onclick="resetStats()" style="font-size:11px">REINICIAR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== EXÁMENES PAGE ===== -->
+<div class="page" id="page-exams">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px">
+    <div>
+      <h1>EXÁMENES <span class="accent">/ EVALUACIONES</span></h1>
+      <p class="mono" style="color:var(--text3);font-size:12px;margin-top:4px">GESTIÓN DE EVALUACIONES Y RESULTADOS</p>
+    </div>
+  </div>
+
+  <div class="exam-page-grid">
+    <!-- LEFT: tabs + list -->
+    <div>
+      <div class="exam-tabs">
+        <button class="exam-tab active" id="exam-tab-upcoming" onclick="switchExamTab('upcoming')">PRÓXIMOS</button>
+        <button class="exam-tab" id="exam-tab-history" onclick="switchExamTab('history')">HISTORIAL</button>
+        <button class="exam-tab" id="exam-tab-notes" onclick="switchExamTab('notes')">NOTAS</button>
+      </div>
+
+      <!-- UPCOMING TAB -->
+      <div id="exam-panel-upcoming">
+        <div id="exams-upcoming-list"></div>
+      </div>
+
+      <!-- HISTORY TAB -->
+      <div id="exam-panel-history" style="display:none">
+        <div class="exam-avg-bar" id="exam-avg-bar"></div>
+        <div id="exams-history-list"></div>
+      </div>
+
+      <!-- NOTES TAB -->
+      <div id="exam-panel-notes" style="display:none">
+        <div style="margin-bottom:10px">
+          <textarea id="exam-notes-input" placeholder="Notas, estrategias, apuntes generales sobre tus exámenes..."
+            style="width:100%;min-height:160px;resize:vertical"></textarea>
+          <button class="btn btn-outline" onclick="saveExamNotes()" style="margin-top:8px;font-size:10px">GUARDAR NOTA</button>
+        </div>
+        <div id="exam-notes-saved-list"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: create form -->
+    <div class="exam-form-panel">
+      <div class="panel-title" id="exam-form-mode-title">CREAR EXAMEN</div>
+      <input type="hidden" id="exam-edit-id">
+
+      <div class="form-group">
+        <label class="form-label">MATERIA</label>
+        <select id="exam-subject-sel">
+          <option value="">— Seleccionar materia —</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">TÍTULO DEL EXAMEN</label>
+        <input type="text" id="exam-title-inp" placeholder="Ej: Parcial 1, Final Álgebra...">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">DESCRIPCIÓN CORTA</label>
+        <input type="text" id="exam-desc-inp" placeholder="Temas, unidades, info adicional...">
+      </div>
+
+      <div class="grid2" style="gap:8px">
+        <div class="form-group">
+          <label class="form-label">FECHA</label>
+          <input type="date" id="exam-date-inp">
+        </div>
+        <div class="form-group">
+          <label class="form-label">HORA</label>
+          <input type="time" id="exam-time-inp">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">TIPO DE EXAMEN</label>
+        <select id="exam-type-sel" onchange="onExamTypeChange()">
+          <option value="Parcial">Parcial</option>
+          <option value="Recuperatorio">Recuperatorio</option>
+          <option value="Final">Final</option>
+          <option value="TP">TP</option>
+          <option value="Entrega">Entrega</option>
+          <option value="Oral">Oral</option>
+          <option value="Quiz">Quiz</option>
+          <option value="Otro">Otro (personalizado)</option>
+        </select>
+        <div id="exam-custom-type-wrap">
+          <input type="text" id="exam-custom-type-inp" placeholder="Nombre del tipo personalizado...">
+        </div>
+      </div>
+
+      <div class="grid2" style="gap:8px">
+        <div class="form-group">
+          <label class="form-label">ESTADO</label>
+          <select id="exam-status-sel">
+            <option value="pending">Pendiente</option>
+            <option value="approved">Aprobado</option>
+            <option value="failed">Reprobado</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">NOTA OBTENIDA</label>
+          <input type="number" id="exam-grade-inp" placeholder="Ej: 8.5" min="0" max="10" step="0.1">
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button class="btn btn-primary w100" onclick="saveExam()" id="exam-save-btn">+ CREAR EXAMEN</button>
+        <button class="btn btn-ghost" onclick="cancelExamEdit()" id="exam-cancel-btn" style="display:none">✕</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- end main -->
+</div><!-- end app -->
+
+<!-- SUBJECT MODAL -->
+<div class="modal-overlay" id="subject-modal">
+  <div class="modal">
+    <div class="modal-title">AGREGAR MATERIA</div>
+    <div class="form-group">
+      <label class="form-label">NOMBRE DE LA MATERIA</label>
+      <input type="text" id="subj-name" placeholder="ej. Cálculo III">
+    </div>
+    <div class="form-group">
+      <label class="form-label">COLOR</label>
+      <div class="color-picker-row" id="color-picker"></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">ÍCONO</label>
+      <div class="icon-picker-row" id="icon-picker"></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:24px">
+      <button class="btn btn-primary w100" onclick="saveSubject()">DESPLEGAR MATERIA</button>
+      <button class="btn btn-ghost" onclick="closeModal('subject-modal')">CANCELAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- QUICK DUMP MODAL -->
+<div class="modal-overlay" id="quick-dump-modal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-title">CAPTURA RÁPIDA</div>
+    <p class="mono" style="font-size:12px;color:var(--text3);margin-bottom:16px">Libera el pensamiento — vuelve al enfoque de inmediato.</p>
+    <textarea id="quick-dump-text" placeholder="¿QUÉ TIENES EN MENTE?" style="min-height:100px;font-size:14px"></textarea>
+    <div style="display:flex;gap:10px;margin-top:20px">
+      <button class="btn btn-primary w100" onclick="saveQuickDump()">CAPTURAR Y CONTINUAR</button>
+      <button class="btn btn-ghost" onclick="closeModal('quick-dump-modal')">DESCARTAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMPORT CONFIRMATION MODAL -->
+<div class="modal-overlay" id="import-modal">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-title">IMPORTAR DATOS</div>
+
+    <!-- Summary panel — populated by JS before opening -->
+    <div id="import-summary" style="
+      background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);
+      padding:14px;margin-bottom:16px;font-family:var(--font-mono);font-size:11px;
+      line-height:1.7;color:var(--text2)
+    "></div>
+
+    <!-- Warning -->
+    <div style="
+      display:flex;align-items:flex-start;gap:10px;
+      background:var(--red-glow,rgba(232,23,44,0.06));
+      border:1px solid rgba(232,23,44,0.2);border-radius:var(--r);
+      padding:12px;margin-bottom:20px
+    ">
+      <span style="color:var(--red);font-size:16px;line-height:1;flex-shrink:0">⚠</span>
+      <div>
+        <div style="font-family:var(--font-hud);font-size:11px;font-weight:700;color:var(--red);letter-spacing:1px;margin-bottom:3px">ADVERTENCIA</div>
+        <div style="font-family:var(--font-mono);font-size:10px;color:var(--text3);line-height:1.5">
+          Importar reemplazará <strong style="color:var(--text2)">todos los datos actuales</strong>.<br>
+          Esta acción no se puede deshacer.
+        </div>
+      </div>
+    </div>
+
+    <!-- Version warning — shown only when version mismatch -->
+    <div id="import-version-warn" style="
+      display:none;
+      background:var(--amber-glow,rgba(232,168,32,0.06));
+      border:1px solid rgba(232,168,32,0.2);border-radius:var(--r);
+      padding:10px 12px;margin-bottom:16px;
+      font-family:var(--font-mono);font-size:10px;color:var(--amber);line-height:1.5
+    "></div>
+
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary w100" onclick="confirmImport()" id="import-confirm-btn">
+        ↓ IMPORTAR
+      </button>
+      <button class="btn btn-ghost" style="min-width:100px" onclick="closeModal('import-modal')">CANCELAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ============================================================
+// ATMOSPHERIC ENGINE — Visual Iteration 8
+// Telemetry grid + particle field, driven by canvas
+// ============================================================
+(function initAtmosphere() {
+
+  /* ── TELEMETRY GRID ──────────────────────────────────────
+     Draws a faint isometric-ish perspective grid onto the
+     background canvas. Redraws on resize.                  */
+  function drawGrid() {
+    const canvas = document.getElementById('atm-grid');
+    if (!canvas) return;
+    const W = canvas.width  = window.innerWidth;
+    const H = canvas.height = window.innerHeight;
+    const ctx = canvas.getContext('2d');
+
+    // Resolve accent colour from CSS variable
+    const accent = getComputedStyle(document.documentElement)
+      .getPropertyValue('--accent').trim() || '#00e5ff';
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Horizontal lines — fading from 0 opacity at top to max at bottom
+    const hCount = 28;
+    for (let i = 0; i <= hCount; i++) {
+      const y = (H / hCount) * i;
+      const alpha = 0.006 + (i / hCount) * 0.022;
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Vertical lines — uniform subtle
+    const vCount = 40;
+    for (let i = 0; i <= vCount; i++) {
+      const x = (W / vCount) * i;
+      ctx.globalAlpha = 0.008;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+
+    // Accent axis cross — single H + V line at 30% from left, 40% from top
+    const ax = W * 0.30, ay = H * 0.40;
+    ctx.globalAlpha = 0.045;
+    ctx.lineWidth = 0.5;
+    ctx.strokeStyle = accent;
+    // H axis
+    ctx.beginPath(); ctx.moveTo(0, ay); ctx.lineTo(W, ay); ctx.stroke();
+    // V axis
+    ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, H); ctx.stroke();
+
+    // Tick marks along H axis
+    ctx.globalAlpha = 0.06;
+    for (let x = 0; x < W; x += W / vCount) {
+      ctx.beginPath();
+      ctx.moveTo(x, ay - 4);
+      ctx.lineTo(x, ay + 4);
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = 1;
+  }
+
+  /* ── PARTICLE FIELD ──────────────────────────────────────
+     ~60 slow-drifting dust particles. Each has a random
+     lifespan, drift direction, and opacity curve.         */
+  const PARTICLE_COUNT = 58;
+  let particles = [];
+
+  function makeParticle(canvas) {
+    return {
+      x:   Math.random() * canvas.width,
+      y:   Math.random() * canvas.height,
+      r:   0.5 + Math.random() * 1.2,
+      vx:  (Math.random() - 0.5) * 0.18,
+      vy: -(0.05 + Math.random() * 0.18),
+      alpha: 0.04 + Math.random() * 0.18,
+      life: 0,
+      maxLife: 280 + Math.random() * 400,
+    };
+  }
+
+  function initParticles(canvas) {
+    particles = [];
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const p = makeParticle(canvas);
+      p.life = Math.random() * p.maxLife; // stagger birth
+      particles.push(p);
+    }
+  }
+
+  function animateParticles() {
+    const canvas = document.getElementById('atm-particles');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    const accent = getComputedStyle(document.documentElement)
+      .getPropertyValue('--accent').trim() || '#00e5ff';
+
+    ctx.clearRect(0, 0, W, H);
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      p.life++;
+      p.x += p.vx;
+      p.y += p.vy;
+
+      // Respawn if off-screen or life over
+      if (p.life > p.maxLife || p.y < -10 || p.x < -10 || p.x > W + 10) {
+        particles[i] = makeParticle(canvas);
+        particles[i].y = H + 10; // rise from bottom
+        continue;
+      }
+
+      // Fade in/out
+      const t = p.life / p.maxLife;
+      const fade = t < 0.15 ? t / 0.15 : t > 0.85 ? (1 - t) / 0.15 : 1;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = p.alpha * fade;
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(animateParticles);
+  }
+
+  function resizeCanvases() {
+    const grid = document.getElementById('atm-grid');
+    const pts  = document.getElementById('atm-particles');
+    if (!grid || !pts) return;
+    grid.width  = pts.width  = window.innerWidth;
+    grid.height = pts.height = window.innerHeight;
+    drawGrid();
+    initParticles(pts);
+  }
+
+  // Boot
+  window.addEventListener('DOMContentLoaded', () => {
+    resizeCanvases();
+    animateParticles();
+  });
+  window.addEventListener('resize', () => {
+    resizeCanvases();
+  });
+
+  // Redraw grid on theme change (accent colour changes)
+  const observer = new MutationObserver(() => drawGrid());
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  // Expose drawGrid globally for applyTheme to call directly
+  window.drawGrid = drawGrid;
+
+})();
+
+// Configure smooth chart animations globally
+Chart.defaults.animation = {
+  duration: 1200,
+  easing: 'easeOutQuart'
+};
+
+// ============================================================
+// STATE & STORAGE
+// ============================================================
+const KEYS = {
+  sessions:'oc_sessions',subjects:'oc_subjects',settings:'oc_settings',
+  notes:'oc_notes',stats:'oc_stats',achievements:'oc_achievements',
+  exams:'oc_exams', examNotes:'oc_exam_notes'
+};
+
+function load(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):def}catch{return def}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+
+let sessions = load(KEYS.sessions,[]);
+let subjects = load(KEYS.subjects,[]);
+let notes = load(KEYS.notes,[]);
+let achievements = load(KEYS.achievements,[]);
+let settings = load(KEYS.settings,{
+  mode:'deepfocus', theme:'deep-focus', autostart:false, animations:true, glow:true,
+  selectedBg:'cyber', focusMin:25, breakMin:5, longBreakMin:15, preset:'popular',
+  soundEnabled:true, volume:0.7, showQuotes:true, customQuotes:[]
+});
+let stats = load(KEYS.stats,{
+  totalMinutes:0,totalSessions:0,streak:0,lastStudyDate:'',
+  xp:0,level:1,focusScore:72,weekData:[0,0,0,0,0,0,0],
+  heatmap:{},sessionHistory:[]
+});
+let exams     = load(KEYS.exams, []);
+let examNotes = load(KEYS.examNotes, []);
+
+// ============================================================
+// ============================================================
+// F1 CONSTRUCTOR THEMES — Visual Iteration 9
+// ============================================================
+const THEMES = {
+  'mercedes':    {
+    name:'Mercedes AMG',   cls:'theme-mercedes',
+    accent:'#00d2be',      accent2:'#c0c0c0',
+    team:'AMG PETRONAS',
+    livery:'linear-gradient(90deg,#00d2be,#00a89a,#c0c0c0)',
+    preview:'linear-gradient(135deg,#020808 0%,#00d2be22 50%,#c0c0c010 100%)'
+  },
+  'ferrari':     {
+    name:'Scuderia Ferrari', cls:'theme-ferrari',
+    accent:'#e8002d',        accent2:'#ffcc00',
+    team:'SCUDERIA FERRARI',
+    livery:'linear-gradient(90deg,#e8002d,#c0001a,#ffcc00)',
+    preview:'linear-gradient(135deg,#080101 0%,#e8002d22 50%,#ffcc0010 100%)'
+  },
+  'redbull':     {
+    name:'Red Bull Racing',  cls:'theme-redbull',
+    accent:'#3671c6',        accent2:'#ffd700',
+    team:'ORACLE RED BULL',
+    livery:'linear-gradient(90deg,#3671c6,#1a3a8a,#ffd700)',
+    preview:'linear-gradient(135deg,#010309 0%,#3671c622 50%,#ffd70010 100%)'
+  },
+  'mclaren':     {
+    name:'McLaren F1',       cls:'theme-mclaren',
+    accent:'#ff8000',        accent2:'#00a0dc',
+    team:'MCLAREN F1 TEAM',
+    livery:'linear-gradient(90deg,#ff8000,#cc5500,#00a0dc)',
+    preview:'linear-gradient(135deg,#080401 0%,#ff800022 50%,#00a0dc10 100%)'
+  },
+  'astonmartin': {
+    name:'Aston Martin',     cls:'theme-astonmartin',
+    accent:'#00594f',        accent2:'#cedc00',
+    team:'ASTON MARTIN ARAMCO',
+    livery:'linear-gradient(90deg,#00594f,#003d36,#cedc00)',
+    preview:'linear-gradient(135deg,#010604 0%,#00594f22 50%,#cedc0010 100%)'
+  },
+  'alpine':      {
+    name:'Alpine F1',        cls:'theme-alpine',
+    accent:'#0093d0',        accent2:'#ff87bc',
+    team:'BWT ALPINE F1',
+    livery:'linear-gradient(90deg,#0093d0,#0060a0,#ff87bc)',
+    preview:'linear-gradient(135deg,#010609 0%,#0093d022 50%,#ff87bc10 100%)'
+  },
+  'williams':    {
+    name:'Williams Racing',  cls:'theme-williams',
+    accent:'#37bedd',        accent2:'#ffffff',
+    team:'WILLIAMS RACING',
+    livery:'linear-gradient(90deg,#37bedd,#1a90bb,#e0e0e0)',
+    preview:'linear-gradient(135deg,#010408 0%,#37bedd22 50%,#ffffff08 100%)'
+  },
+  'haas':        {
+    name:'Haas F1 Team',     cls:'theme-haas',
+    accent:'#e8172c',        accent2:'#b0b0b0',
+    team:'MONEYGRAM HAAS',
+    livery:'linear-gradient(90deg,#e8172c,#a00010,#b0b0b0)',
+    preview:'linear-gradient(135deg,#070101 0%,#e8172c22 50%,#b0b0b010 100%)'
+  },
+  'sauber':      {
+    name:'Kick Sauber',      cls:'theme-sauber',
+    accent:'#52e252',        accent2:'#b8ff00',
+    team:'STAKE F1 KICK SAUBER',
+    livery:'linear-gradient(90deg,#52e252,#28b828,#b8ff00)',
+    preview:'linear-gradient(135deg,#010801 0%,#52e25222 50%,#b8ff0010 100%)'
+  },
+  'rb':          {
+    name:'Visa Cash App RB', cls:'theme-rb',
+    accent:'#6692ff',        accent2:'#ffb800',
+    team:'VISA CASH APP RB',
+    livery:'linear-gradient(90deg,#6692ff,#3355cc,#ffb800)',
+    preview:'linear-gradient(135deg,#010309 0%,#6692ff22 50%,#ffb80010 100%)'
+  }
+};
+
+function applyTheme(themeKey) {
+  const theme = THEMES[themeKey] || THEMES['mercedes'];
+  Object.values(THEMES).forEach(t => document.body.classList.remove(t.cls));
+  document.body.classList.add(theme.cls);
+  settings.theme = themeKey;
+  settings.mode  = themeKey;
+  const dot = document.getElementById('mode-dot');
+  if (dot) dot.style.background = theme.accent;
+  // Update atmospheric grid accent (redraws canvas)
+  document.documentElement.style.setProperty('--accent', theme.accent);
+  save(KEYS.settings, settings);
+  // Redraw atmospheric grid for new accent
+  if (typeof drawGrid === 'function') drawGrid();
+}
+
+// ============================================================
+// MODES (Legacy mapping — keep for backward compat)
+// ============================================================
+const MODES = {};  // Emptied — F1 themes replace generic modes
+
+function applyMode(m){
+  const modeToTheme={deepfocus:'mercedes',survival:'ferrari',recovery:'mercedes',standard:'mclaren'};
+  applyTheme(modeToTheme[m]||'mercedes');
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+let currentPage='home';
+function nav(p){
+  document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(e=>e.classList.remove('active'));
+  const el=document.getElementById('page-'+p);
+  const btn=document.getElementById('nav-'+p);
+  if(el)el.classList.add('active');
+  if(btn)btn.classList.add('active');
+  currentPage=p;
+  if(p==='home')renderHome();
+  if(p==='telemetry')renderTelemetry();
+  if(p==='subjects')renderSubjects();
+  if(p==='dump')renderDump();
+  if(p==='calendar')renderCalendar();
+  if(p==='settings')renderSettings();
+  if(p==='exams')renderExamsPage();
+}
+
+// ============================================================
+// TIMER
+// ============================================================
+const PRESETS={
+  popular:{focus:20,brk:5,longBrk:15},
+  medium:{focus:40,brk:8,longBrk:20},
+  extended:{focus:60,brk:10,longBrk:25},
+  custom:{focus:settings.focusMin||25,brk:settings.breakMin||5,longBrk:settings.longBreakMin||15}
+};
+
+let timer={running:false,interval:null,totalSec:0,remainSec:0,phase:'focus',cycle:0,maxCycles:4,preset:'popular',sessionStart:null,sessionSubject:''};
+
+function selectPreset(name,btn){
+  document.querySelectorAll('.preset-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  timer.preset=name;
+  settings.preset=name;
+  const p=PRESETS[name];
+  document.getElementById('custom-sliders').style.display=name==='custom'?'block':'none';
+  updatePresetInfo();
+  if(!timer.running){setTimerPhase('focus');}
+  saveSettings();
+}
+
+function updatePresetInfo(){
+  const p=PRESETS[timer.preset];
+  const el=document.getElementById('preset-info');
+  if(el) {
+    el.innerHTML=`
+      <div style="display:flex;gap:20px">
+        <div><div class="label mb4">ENFOQUE</div><div class="font-hud accent" style="font-size:16px;font-weight:800">${p.focus}<span style="font-size:10px;color:var(--text3)"> MIN</span></div></div>
+        <div style="width:1px;background:var(--border)"></div>
+        <div><div class="label mb4">DESCANSO CORTO</div><div class="font-hud" style="font-size:16px;font-weight:800;color:var(--green)">${p.brk}<span style="font-size:10px;color:var(--text3)"> MIN</span></div></div>
+        <div style="width:1px;background:var(--border)"></div>
+        <div><div class="label mb4">DESCANSO LARGO</div><div class="font-hud" style="font-size:16px;font-weight:800;color:var(--purple)">${p.longBrk}<span style="font-size:10px;color:var(--text3)"> MIN</span></div></div>
+        <div style="width:1px;background:var(--border)"></div>
+        <div><div class="label mb4">CICLOS</div><div class="font-hud" style="font-size:16px;font-weight:800;color:var(--amber)">${timer.maxCycles}</div></div>
+      </div>`;
+  }
+}
+
+function updateCustom(){
+  const f=parseInt(document.getElementById('cus-focus').value);
+  const b=parseInt(document.getElementById('cus-break').value);
+  const l=parseInt(document.getElementById('cus-long').value);
+  document.getElementById('cus-focus-val').textContent=f;
+  document.getElementById('cus-break-val').textContent=b;
+  document.getElementById('cus-long-val').textContent=l;
+  PRESETS.custom={focus:f,brk:b,longBrk:l};
+  settings.focusMin=f;settings.breakMin=b;settings.longBreakMin=l;
+  updatePresetInfo();
+  if(!timer.running&&timer.phase==='focus'){setTimerPhase('focus');}
+  saveSettings();
+}
+
+function setTimerPhase(phase){
+  timer.phase=phase;
+  const p=PRESETS[timer.preset];
+  const mins=phase==='focus'?p.focus:phase==='break'?p.brk:p.longBrk;
+  timer.totalSec=mins*60;
+  timer.remainSec=mins*60;
+  updateTimerDisplay();
+  updateTimerRing();
+  document.getElementById('timer-mode-label').textContent=
+    phase==='focus'?'ENFOQUE':phase==='break'?'DESCANSO CORTO':'DESCANSO LARGO';
+}
+
+function updateTimerDisplay(){
+  const m=Math.floor(timer.remainSec/60).toString().padStart(2,'0');
+  const s=(timer.remainSec%60).toString().padStart(2,'0');
+  document.getElementById('timer-display').textContent=`${m}:${s}`;
+  document.title=timer.running?`${m}:${s} — OVERCLOCK`:'OVERCLOCK — Sistema de Estudio';
+}
+
+function updateTimerRing(){
+  const ring=document.getElementById('timer-ring');
+  const total=741;
+  const progress=timer.totalSec>0?timer.remainSec/timer.totalSec:1;
+  ring.style.strokeDashoffset=total*(1-progress);
+  const color=timer.phase==='focus'?'var(--accent)':timer.phase==='break'?'var(--green)':'var(--purple)';
+  ring.style.stroke=color;
+}
+
+function toggleTimer(){
+  if(timer.running){abortTimer();}else{startTimer();}
+}
+
+function startTimer(){
+  if(timer.remainSec<=0)setTimerPhase(timer.phase);
+  if(!timer.sessionStart){timer.sessionStart=Date.now();timer.sessionSubject=settings.lastSubject||'';}
+  timer.running=true;
+  updatePlayBtn(true);
+  playSound('start');
+  rotateQuote();
+  timer.interval=setInterval(()=>{
+    timer.remainSec--;
+    updateTimerDisplay();
+    updateTimerRing();
+    if(timer.remainSec<=0){phaseComplete();}
+  },1000);
+}
+
+function abortTimer(){
+  clearInterval(timer.interval);
+  timer.running=false;
+  timer.sessionStart=null;
+  timer.cycle=0;
+  setTimerPhase('focus');
+  updateCycles();
+  updatePlayBtn(false);
+  toast('Misión abortada. El cronómetro ha sido reiniciado.');
+}
+
+function resetTimer(){
+  abortTimer();
+}
+
+function phaseComplete(){
+  clearInterval(timer.interval);
+  timer.running=false;
+  if(timer.phase==='focus'){
+    const mins=PRESETS[timer.preset].focus;
+    recordSession(mins);
+    timer.cycle++;
+    if(timer.cycle>=timer.maxCycles){
+      timer.cycle=0;
+      setTimerPhase('longbreak');
+      playSound('longbreak');
+      toast('🎯 ¡Ciclo completo! Tómate un descanso largo. Lo mereces.');
+    }else{
+      setTimerPhase('break');
+      playSound('break');
+      toast('✓ ¡Sesión completada! Hora de recargar energías.');
+    }
+    updateCycles();
+  }else if(timer.phase==='longbreak'){
+    setTimerPhase('focus');
+    playSound('end');
+    toast('⚡ Descanso largo terminado. Nuevo ciclo de misión iniciado.');
+  }else{
+    setTimerPhase('focus');
+    playSound('end');
+    toast('⚡ Descanso terminado. Es hora de concentrarse.');
+  }
+  updatePlayBtn(false);
+  rotateQuote();
+  if(document.getElementById('autostart-toggle').checked){
+    setTimeout(()=>startTimer(),1500);
+  }
+}
+
+function updatePlayBtn(playing){
+  const btn=document.getElementById('play-btn');
+  const icon=document.getElementById('play-icon');
+  if(playing){
+    icon.innerHTML='<rect x="5" y="5" width="14" height="14" rx="2"/>';
+    icon.setAttribute('fill','currentColor');
+    btn.title='Abortar Misión';
+    btn.style.background='var(--red)';
+    btn.style.borderColor='var(--red)';
+    btn.style.boxShadow='0 4px 16px var(--red-glow)';
+  }else{
+    icon.innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>';
+    icon.setAttribute('fill','currentColor');
+    btn.title='Iniciar Misión';
+    btn.style.background='var(--accent)';
+    btn.style.borderColor='var(--accent)';
+    btn.style.boxShadow='0 4px 16px var(--accent-glow)';
+  }
+}
+
+function updateCycles(){
+  const row=document.getElementById('cycles-row');
+  row.innerHTML='';
+  for(let i=0;i<timer.maxCycles;i++){
+    const d=document.createElement('div');
+    d.className='cycle-dot'+(i<timer.cycle?' done':i===timer.cycle&&timer.phase==='focus'?' active':'');
+    row.appendChild(d);
+  }
+  updatePresetInfo();
+}
+
+function recordSession(minutes){
+  if(minutes<1)return;
+  const today=new Date().toISOString().split('T')[0];
+  const session={id:Date.now(),date:today,minutes,subject:timer.sessionSubject||settings.lastSubject||'',timestamp:new Date().toISOString()};
+  sessions.push(session);
+  save(KEYS.sessions,sessions);
+
+  stats.totalMinutes+=minutes;
+  stats.totalSessions++;
+  const xpEarned=minutes*2;
+  stats.xp+=xpEarned;
+  stats.focusScore=Math.min(100,Math.round(stats.totalMinutes/60*10+stats.totalSessions*2));
+
+  if(stats.lastStudyDate!==today){
+    const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
+    const yd=yesterday.toISOString().split('T')[0];
+    if(stats.lastStudyDate===yd){stats.streak++;}else if(stats.lastStudyDate!==today){stats.streak=1;}
+    stats.lastStudyDate=today;
+    if(stats.streak>(stats.longestStreak||0))stats.longestStreak=stats.streak;
+  }
+
+  const dow=new Date().getDay();
+  const idx=dow===0?6:dow-1;
+  if(!stats.weekData)stats.weekData=[0,0,0,0,0,0,0];
+  stats.weekData[idx]=(stats.weekData[idx]||0)+minutes;
+
+  if(!stats.heatmap)stats.heatmap={};
+  stats.heatmap[today]=(stats.heatmap[today]||0)+minutes;
+
+  updateLevel();
+  checkAchievements();
+  save(KEYS.stats,stats);
+  timer.sessionStart=null;
+
+  if(timer.sessionSubject){
+    const subj=subjects.find(s=>s.id===timer.sessionSubject);
+    if(subj){subj.totalMinutes=(subj.totalMinutes||0)+minutes;subj.sessions=(subj.sessions||0)+1;save(KEYS.subjects,subjects);}
+  }
+}
+
+function updateLevel(){
+  const xpPerLevel=[0,500,1200,2500,4500,7000,10500,15000,21000,30000,50000];
+  for(let i=xpPerLevel.length-1;i>=0;i--){
+    if(stats.xp>=xpPerLevel[i]){stats.level=i+1;break;}
+  }
+}
+
+function updateSessionSubject(){
+  const sel=document.getElementById('session-subject-select');
+  const val=sel.value;
+  settings.lastSubject=val;
+  saveSettings();
+  const subj=subjects.find(s=>s.id===val);
+  const dot=document.getElementById('session-subj-dot');
+  const name=document.getElementById('session-subj-name');
+  if(subj){dot.style.background=subj.color;name.textContent=subj.name;}
+  else{dot.style.background='var(--accent)';name.textContent='Sin Materia';}
+}
+
+function populateSubjectSelect(){
+  const sel=document.getElementById('session-subject-select');
+  sel.innerHTML='<option value="">Sin Materia</option>';
+  subjects.forEach(s=>{
+    const o=document.createElement('option');
+    o.value=s.id;o.textContent=s.name;
+    if(s.id===settings.lastSubject)o.selected=true;
+    sel.appendChild(o);
+  });
+  updateSessionSubject();
+}
+
+// ============================================================
+// HOME
+// ============================================================
+function renderHome(){
+  const d=new Date();
+  const days=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+  const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  document.getElementById('home-date').textContent=`${days[d.getDay()].toUpperCase()}, ${d.getDate()} ${months[d.getMonth()].toUpperCase()} — SISTEMA LISTO`;
+
+  const hrs=Math.floor(stats.totalMinutes/60);
+  const mins=stats.totalMinutes%60;
+  document.getElementById('home-stats').innerHTML=`
+    <div class="stat-card"><div class="stat-val">${hrs}h ${mins}m</div><div class="stat-label">ENFOQUE TOTAL</div></div>
+    <div class="stat-card"><div class="stat-val">${stats.totalSessions}</div><div class="stat-label">SESIONES</div></div>
+    <div class="stat-card"><div class="stat-val">${stats.focusScore}</div><div class="stat-label">PUNTUACIÓN</div></div>
+    <div class="stat-card"><div class="stat-val">${stats.level}</div><div class="stat-label">NIVEL</div></div>`;
+
+  document.getElementById('home-streak').textContent=stats.streak;
+
+  const mom=document.getElementById('home-momentum');
+  const momVal=Math.min(10,Math.floor(stats.totalSessions/2));
+  let segs='';
+  for(let i=0;i<10;i++)segs+=`<div class="momentum-seg${i<momVal?' filled':''}"></div>`;
+  mom.innerHTML=`<div class="label mb8">IMPULSO ${momVal}/10</div><div class="momentum-bar">${segs}</div>`;
+
+  const wd=stats.weekData||[0,0,0,0,0,0,0];
+  const maxW=Math.max(...wd,1);
+  const bars=document.getElementById('home-week-bars');
+  const labels=document.getElementById('home-week-labels');
+  const dayL=['L','M','X','J','V','S','D'];
+  bars.innerHTML=wd.map((v,i)=>`<div class="bar-mini${v>0?' fill':''}" style="height:${Math.max(4,Math.round(v/maxW*48))}px" title="${Math.floor(v/60)}h${v%60}m"></div>`).join('');
+  labels.innerHTML=dayL.map(l=>`<span style="font-size:9px;color:var(--text3);font-family:var(--font-mono)">${l}</span>`).join('');
+
+  const ranks=[{n:'NOVATO',min:0},{n:'CONSTANTE',min:5},{n:'ÉLITE',min:15},{n:'SOBRECARGADO',min:30},{n:'ARMA ACADÉMICA',min:50}];
+  let rank=ranks[0];
+  for(const r of ranks)if(stats.totalSessions>=r.min)rank=r;
+  const rDiv=document.getElementById('home-rank');
+  rDiv.innerHTML=`<div class="rank-icon">${rank.n[0]}</div><div class="rank-info"><div class="rank-name">${rank.n}</div><div class="rank-xp">${stats.xp} XP TOTAL</div></div>`;
+
+  const xpLevels=[0,500,1200,2500,4500,7000,10500,15000,21000,30000,50000];
+  const cur=xpLevels[Math.min(stats.level-1,xpLevels.length-1)]||0;
+  const next=xpLevels[Math.min(stats.level,xpLevels.length-1)]||50000;
+  const pct=Math.min(100,Math.round((stats.xp-cur)/(next-cur)*100));
+  document.getElementById('home-xp-bar').style.width=pct+'%';
+  document.getElementById('home-xp-cur').textContent=stats.xp+' XP';
+  document.getElementById('home-xp-next').textContent=next+' XP';
+
+  const recent=document.getElementById('home-recent-sessions');
+  const last5=[...sessions].reverse().slice(0,5);
+  if(last5.length===0){recent.innerHTML='<p class="mono" style="color:var(--text3);font-size:13px;text-align:center;padding:20px 0">Sin sesiones aún. ¡Lanza tu primera sesión!</p>';}
+  else{
+    recent.innerHTML=last5.map(s=>{
+      const subj=subjects.find(sub=>sub.id===s.subject);
+      const col=subj?subj.color:'var(--accent)';
+      const name=subj?subj.name:'Sin Materia';
+      const t=new Date(s.timestamp||s.date);
+      const tf=t.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+      return `<div class="session-item"><div class="session-dot" style="background:${col}"></div><div class="session-info"><div class="subj">${name}</div><div class="time">${s.date} · ${tf}</div></div><div class="session-dur">${Math.floor(s.minutes/60)||''}${s.minutes>=60?'h ':''} ${s.minutes%60>0?s.minutes%60+'m':''}</div></div>`;
+    }).join('');}
+
+  renderHomeSubjectChart();
+  renderHomeUpcomingExams();
+}
+
+let homeChartInst = null;
+let homeChartResizeObs = null;
+
+function renderHomeSubjectChart() {
+  // Clean up any previous ResizeObserver to prevent loops
+  if (homeChartResizeObs) { homeChartResizeObs.disconnect(); homeChartResizeObs = null; }
+
+  const canvas = document.getElementById('home-subject-chart');
+  if (!canvas) return;
+
+  // Destroy previous chart instance before touching the canvas
+  if (homeChartInst) { homeChartInst.destroy(); homeChartInst = null; }
+
+  if (subjects.length === 0) {
+    canvas.parentElement.innerHTML = '<p class="mono" style="color:var(--text3);font-size:12px;text-align:center;padding:40px 0">Agrega materias para ver la distribución</p>';
+    return;
+  }
+
+  // Clamp canvas to safe dimensions — browsers cap at ~32767px; Chart.js
+  // compounds parent width × devicePixelRatio on every resize, causing the overflow.
+  const container = canvas.parentElement;
+  const maxSide = 400; // never exceed 400 CSS px for this donut
+  const rawW = Math.min(container.clientWidth || maxSide, maxSide);
+  const rawH = 180;
+
+  // Guard: skip render if container is invisible (width 0 causes NaN transforms)
+  if (rawW <= 0 || rawH <= 0) return;
+
+  // Fix the canvas CSS size before Chart.js reads it
+  canvas.style.width  = rawW + 'px';
+  canvas.style.height = rawH + 'px';
+  canvas.width  = rawW;
+  canvas.height = rawH;
+
+  const labels = subjects.map(s => s.name);
+  const data   = subjects.map(s => s.totalMinutes || 0);
+  const colors = subjects.map(s => s.color);
+  if (data.every(v => v === 0)) { data[0] = 1; }
+
+  homeChartInst = new Chart(canvas, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: colors.map(c => c + '88'), borderColor: colors, borderWidth: 2 }]
+    },
+    options: {
+      // Disable Chart.js auto-resize — we manage dimensions ourselves
+      responsive: false,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      cutout: '65%',
+      animation: { duration: 600 }
+    }
+  });
+
+  // Single ResizeObserver — redraws chart only when width actually changes,
+  // with a debounce to break any potential feedback loop.
+  let _lastW = rawW;
+  let _rTimer = null;
+  homeChartResizeObs = new ResizeObserver(entries => {
+    const entry = entries[0];
+    if (!entry) return;
+    const newW = Math.min(Math.floor(entry.contentRect.width) || maxSide, maxSide);
+    if (newW === _lastW || newW <= 0) return; // no change or invisible — skip
+    _lastW = newW;
+    clearTimeout(_rTimer);
+    _rTimer = setTimeout(() => {
+      // Only resize if the chart instance still exists and matches this canvas
+      if (!homeChartInst) return;
+      canvas.style.width = newW + 'px';
+      canvas.width = newW;
+      homeChartInst.resize();
+    }, 150); // debounce prevents rapid-fire loops
+  });
+  homeChartResizeObs.observe(container);
+}
+
+// ============================================================
+// TELEMETRY — REAL DATA ONLY
+// ============================================================
+let telCharts={};
+function renderTelemetry(){
+  const totalHrs = Math.floor(stats.totalMinutes/60);
+  const totalMins = stats.totalMinutes % 60;
+  const avgSession = stats.totalSessions > 0 ? Math.round(stats.totalMinutes/stats.totalSessions) : 0;
+  const longestStreak = stats.longestStreak || stats.streak;
+  const thisWeekMins = (stats.weekData||[0,0,0,0,0,0,0]).reduce((a,b)=>a+b,0);
+  const thisMonthMins = calcThisMonthMins();
+  const mostStudied = getMostStudiedSubject();
+  const completedCycles = Math.floor(stats.totalSessions / 4);
+  const activeDaysTotal = Object.keys(stats.heatmap||{}).filter(k=>(stats.heatmap[k]||0)>0).length;
+
+  const gc=document.getElementById('telemetry-gauges');
+  gc.innerHTML=`
+    <div class="stat-card"><div class="stat-val">${totalHrs}h ${totalMins}m</div><div class="stat-label">TIEMPO TOTAL</div><div class="stat-sub">Minutos acumulados de estudio</div></div>
+    <div class="stat-card"><div class="stat-val">${stats.totalSessions}</div><div class="stat-label">SESIONES COMPLETADAS</div><div class="stat-sub">${completedCycles} ciclos pomodoro completos</div></div>
+    <div class="stat-card"><div class="stat-val">${avgSession}m</div><div class="stat-label">DURACIÓN MEDIA</div><div class="stat-sub">Por sesión de enfoque</div></div>
+    <div class="stat-card"><div class="stat-val">${stats.streak}d</div><div class="stat-label">RACHA ACTUAL</div><div class="stat-sub">Récord: ${longestStreak} días</div></div>
+    <div class="stat-card"><div class="stat-val">${Math.floor(thisWeekMins/60)}h ${thisWeekMins%60}m</div><div class="stat-label">ESTA SEMANA</div><div class="stat-sub">Enfoque semanal acumulado</div></div>
+    <div class="stat-card"><div class="stat-val">${activeDaysTotal}</div><div class="stat-label">DÍAS ACTIVOS</div><div class="stat-sub">Con al menos 1 sesión registrada</div></div>`;
+
+  renderTelCharts();
+  renderHeatmap();
+}
+
+function calcThisMonthMins(){
+  const now=new Date();
+  const y=now.getFullYear(),m=now.getMonth();
+  return sessions.filter(s=>{const d=new Date(s.date);return d.getFullYear()===y&&d.getMonth()===m;}).reduce((a,s)=>a+s.minutes,0);
+}
+
+function getMostStudiedSubject(){
+  if(!subjects.length)return null;
+  return subjects.reduce((a,b)=>(b.totalMinutes||0)>(a.totalMinutes||0)?b:a,subjects[0]);
+}
+
+function renderTelCharts(){
+  Object.values(telCharts).forEach(c=>c.destroy());
+  telCharts={};
+
+  const wd=stats.weekData||[0,0,0,0,0,0,0];
+  const c1=document.getElementById('tel-weekly-chart');
+  telCharts.weekly=new Chart(c1,{
+    type:'bar',
+    data:{labels:['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'],datasets:[{
+      label:'Minutos',data:wd,
+      backgroundColor:wd.map(v=>v>0?'rgba(0,229,255,0.5)':'rgba(255,255,255,0.05)'),
+      borderColor:wd.map(v=>v>0?'#00e5ff':'rgba(255,255,255,0.1)'),
+      borderWidth:1,borderRadius:2
+    }]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:v=>`${Math.floor(v.raw/60)}h ${v.raw%60}m`}}},
+      scales:{
+        x:{ticks:{color:'#475569',font:{family:'IBM Plex Mono',size:11}},grid:{color:'rgba(255,255,255,0.02)'}},
+        y:{ticks:{color:'#475569',font:{family:'IBM Plex Mono',size:11},callback:v=>v+'m'},grid:{color:'rgba(255,255,255,0.04)'}}
+      }}
+  });
+
+  const c2=document.getElementById('tel-subject-chart');
+  const sLabels=subjects.map(s=>s.name);
+  const sData=subjects.map(s=>s.totalMinutes||0);
+  const sColors=subjects.map(s=>s.color);
+  if(subjects.length===0){sLabels.push('Sin datos');sData.push(1);sColors.push('#333');}
+  else if(sData.every(v=>v===0)){sData.fill(1);}
+  telCharts.subject=new Chart(c2,{
+    type:'pie',
+    data:{labels:sLabels,datasets:[{data:sData,backgroundColor:sColors.map(c=>c+'88'),borderColor:sColors,borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}
+  });
+
+  const trendDays=[];const trendVals=[];
+  const now=new Date();
+  for(let i=13;i>=0;i--){
+    const d=new Date(now);d.setDate(d.getDate()-i);
+    const k=d.toISOString().split('T')[0];
+    trendDays.push(d.getDate());
+    trendVals.push(stats.heatmap&&stats.heatmap[k]?Math.round(stats.heatmap[k]):0);
+  }
+  const c3=document.getElementById('tel-trend-chart');
+  telCharts.trend=new Chart(c3,{
+    type:'line',
+    data:{labels:trendDays,datasets:[{
+      label:'Minutos',data:trendVals,
+      borderColor:'#00e5ff',borderWidth:2,pointRadius:3,pointBackgroundColor:'#00e5ff',
+      fill:true,backgroundColor:'rgba(0,229,255,0.05)',tension:.4
+    }]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:v=>`${Math.floor(v.raw/60)}h ${v.raw%60}m`}}},
+      scales:{
+        x:{ticks:{color:'#475569',font:{size:10}},grid:{color:'rgba(255,255,255,0.02)'}},
+        y:{min:0,ticks:{color:'#475569',font:{size:10},callback:v=>v+'m'},grid:{color:'rgba(255,255,255,0.04)'}}
+      }}
+  });
+
+  const c4=document.getElementById('tel-radar-chart');
+  const rLabels=subjects.length?subjects.map(s=>s.name.substring(0,8)):['Sin materias'];
+  const rData=subjects.length?subjects.map(s=>s.sessions||0):[0];
+  const rColors=subjects.length?subjects.map(s=>s.color):['#333'];
+  telCharts.radar=new Chart(c4,{
+    type:'bar',
+    data:{labels:rLabels,datasets:[{
+      label:'Sesiones',data:rData,
+      backgroundColor:rColors.map(c=>c+'88'),borderColor:rColors,borderWidth:2,borderRadius:2
+    }]},
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#475569',font:{size:10}},grid:{color:'rgba(255,255,255,0.04)'}},
+        y:{ticks:{color:'#94a3b8',font:{size:10}},grid:{color:'rgba(255,255,255,0.02)'}}
+      }}
+  });
+}
+
+function renderHeatmap(){
+  const hm=document.getElementById('heatmap');
+  hm.innerHTML='';
+  const now=new Date();
+  const cells=364;
+  const maxV=Math.max(...Object.values(stats.heatmap||{}),1);
+  for(let i=cells-1;i>=0;i--){
+    const d=new Date(now);d.setDate(d.getDate()-i);
+    const k=d.toISOString().split('T')[0];
+    const v=stats.heatmap&&stats.heatmap[k]||0;
+    const intensity=v>0?Math.max(0.15,v/maxV):0;
+    const cell=document.createElement('div');
+    cell.className='heat-cell';
+    cell.style.background=v>0?`rgba(0,229,255,${intensity})`:'rgba(255,255,255,0.02)';
+    cell.title=`${k}: ${Math.floor(v/60)}h ${v%60}m`;
+    hm.appendChild(cell);
+  }
+}
+
+// ============================================================
+// SUBJECTS (F1 Inspired Palette)
+// ============================================================
+const SUBJECT_COLORS=['#00e5ff','#ef1a2d','#ff8000','#b052ff','#00d2be','#008f7a','#ff0055','#00a3cc','#a8101e','#e67300'];
+const SUBJECT_ICONS=['📐','🔬','📊','⚙️','💻','🧮','🔭','📡','🧪','📚','🎯','⚡','🔧','🧠','📈'];
+let editingSubject=null;
+let selectedColor=SUBJECT_COLORS[0];
+let selectedIcon=SUBJECT_ICONS[0];
+
+function renderSubjects(){
+  const grid=document.getElementById('subjects-grid');
+  grid.innerHTML='';
+  subjects.forEach(s=>{
+    const card=document.createElement('div');
+    card.className='subject-card';
+    card.style.setProperty('--subj-color',s.color);
+    const hrs=Math.floor((s.totalMinutes||0)/60);
+    const mins=(s.totalMinutes||0)%60;
+    card.innerHTML=`
+      <div class="subject-header">
+        <div class="subject-icon" style="color:${s.color}">${s.icon||'📚'}</div>
+        <div>
+          <div class="subject-name" style="color:${s.color}">${s.name}</div>
+          <div class="label" style="margin-top:4px">${s.sessions||0} sesiones</div>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="icon-btn" onclick="deleteSubject('${s.id}',event)" title="Delete">
+            <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="progress-track mb8"><div class="progress-bar" style="width:${Math.min(100,Math.round((s.totalMinutes||0)/300*100))}%;background:${s.color};box-shadow:0 0 8px ${s.color}"></div></div>
+      <div class="subject-stats">
+        <div class="subject-stat"><div class="v" style="color:${s.color}">${hrs}h ${mins}m</div><div class="l">ESTUDIADO</div></div>
+        <div class="subject-stat"><div class="v" style="color:${s.color}">${s.sessions||0}</div><div class="l">SESIONES</div></div>
+        <div class="subject-stat"><div class="v" style="color:${s.color}">${s.sessions>0?Math.floor((s.totalMinutes||0)/(s.sessions||1))+'m':'-'}</div><div class="l">PROM/SESIÓN</div></div>
+      </div>`;
+    grid.appendChild(card);
+  });
+  const addBtn=document.createElement('div');
+  addBtn.innerHTML=`<button class="add-subject-btn" onclick="openSubjectModal()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>AGREGAR NUEVA MATERIA</button>`;
+  grid.appendChild(addBtn);
+  populateSubjectSelect();
+}
+
+function openSubjectModal(){
+  editingSubject=null;selectedColor=SUBJECT_COLORS[0];selectedIcon=SUBJECT_ICONS[0];
+  document.getElementById('subj-name').value='';
+  const cp=document.getElementById('color-picker');
+  cp.innerHTML=SUBJECT_COLORS.map((c,i)=>`<div class="color-option${i===0?' selected':''}" style="background:${c}" onclick="selectColor('${c}',this)"></div>`).join('');
+  const ip=document.getElementById('icon-picker');
+  ip.innerHTML=SUBJECT_ICONS.map((ic,i)=>`<div class="icon-option${i===0?' selected':''}" onclick="selectIcon('${ic}',this)">${ic}</div>`).join('');
+  document.getElementById('subject-modal').classList.add('open');
+}
+
+function selectColor(c,el){selectedColor=c;document.querySelectorAll('.color-option').forEach(e=>e.classList.remove('selected'));el.classList.add('selected');}
+function selectIcon(ic,el){selectedIcon=ic;document.querySelectorAll('.icon-option').forEach(e=>e.classList.remove('selected'));el.classList.add('selected');}
+
+function saveSubject(){
+  const name=document.getElementById('subj-name').value.trim();
+  if(!name){toast('¡Ingresa un nombre para la materia!');return;}
+  const subj={id:Date.now().toString(),name,color:selectedColor,icon:selectedIcon,totalMinutes:0,sessions:0,createdAt:new Date().toISOString()};
+  subjects.push(subj);
+  save(KEYS.subjects,subjects);
+  closeModal('subject-modal');
+  renderSubjects();
+  toast('Materia desplegada: '+name);
+}
+
+function deleteSubject(id,e){
+  e.stopPropagation();
+  subjects=subjects.filter(s=>s.id!==id);
+  save(KEYS.subjects,subjects);
+  renderSubjects();
+  toast('Materia eliminada.');
+}
+
+// ============================================================
+// BRAIN DUMP
+// ============================================================
+let dumpFilter='all';
+function renderDump(){
+  const filtered=notes.filter(n=>{
+    if(dumpFilter==='all')return true;
+    if(dumpFilter==='pinned')return n.pinned;
+    if(dumpFilter==='explore')return n.explore;
+    if(dumpFilter==='completed')return n.completed;
+    return true;
+  });
+
+  document.getElementById('dump-count').textContent=notes.length+' NOTAS';
+  document.getElementById('dump-pinned-count').textContent=notes.filter(n=>n.pinned).length+' FIJADAS';
+
+  ['all','pinned','explore','completed'].forEach(f=>{
+    const btn=document.getElementById('filter-'+f);
+    if(btn)btn.className='btn btn-'+(f===dumpFilter?'outline':'ghost')+' '+(f===dumpFilter?'':'');
+  });
+
+  const list=document.getElementById('dump-list');
+  if(filtered.length===0){list.innerHTML=`<div class="dump-item" style="justify-content:center"><span class="mono" style="color:var(--text3);font-size:13px">Sin notas en esta vista. ${dumpFilter==='all'?'¡Captura algo!':''}</span></div>`;return;}
+
+  list.innerHTML=[...filtered].reverse().map(n=>`
+    <div class="dump-item${n.pinned?' pinned':''}${n.completed?' completed':''}" id="note-${n.id}">
+      <div class="dump-item-content">
+        <div class="dump-item-text">${escapeHtml(n.text)}</div>
+        <div class="dump-item-meta">
+          <span class="dump-time">${formatTime(n.timestamp)}</span>
+          ${n.pinned?'<span class="tag tag-amber" style="font-size:9px">FIJADA</span>':''}
+          ${n.explore?'<span class="tag tag-purple" style="font-size:9px">EXPLORAR</span>':''}
+          ${n.completed?'<span class="tag tag-green" style="font-size:9px">HECHO</span>':''}
+        </div>
+      </div>
+      <div style="display:flex;gap:4px;flex-shrink:0">
+        <button class="icon-btn" onclick="togglePin('${n.id}')" title="Pin" style="${n.pinned?'color:var(--amber)':''}">
+          <svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        </button>
+        <button class="icon-btn" onclick="toggleExplore('${n.id}')" title="Explore Later" style="${n.explore?'color:var(--purple)':''}">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </button>
+        <button class="icon-btn" onclick="toggleComplete('${n.id}')" title="Complete" style="${n.completed?'color:var(--green)':''}">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+        <button class="icon-btn" onclick="deleteNote('${n.id}')" title="Delete">
+          <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>`).join('');
+}
+
+function addDumpNote(){
+  const inp=document.getElementById('dump-input');
+  const text=inp.value.trim();
+  if(!text)return;
+  const note={id:Date.now().toString(),text,timestamp:Date.now(),pinned:false,explore:false,completed:false};
+  notes.push(note);
+  save(KEYS.notes,notes);
+  inp.value='';
+  renderDump();
+  toast('¡Capturado!');
+}
+
+function filterDump(f){dumpFilter=f;renderDump();}
+function togglePin(id){const n=notes.find(x=>x.id===id);if(n){n.pinned=!n.pinned;save(KEYS.notes,notes);renderDump();}}
+function toggleExplore(id){const n=notes.find(x=>x.id===id);if(n){n.explore=!n.explore;save(KEYS.notes,notes);renderDump();}}
+function toggleComplete(id){const n=notes.find(x=>x.id===id);if(n){n.completed=!n.completed;save(KEYS.notes,notes);renderDump();}}
+function deleteNote(id){notes=notes.filter(x=>x.id!==id);save(KEYS.notes,notes);renderDump();}
+
+function quickDump(){document.getElementById('quick-dump-text').value='';document.getElementById('quick-dump-modal').classList.add('open');}
+function saveQuickDump(){
+  const text=document.getElementById('quick-dump-text').value.trim();
+  if(text){const note={id:Date.now().toString(),text,timestamp:Date.now(),pinned:false,explore:false,completed:false};notes.push(note);save(KEYS.notes,notes);}
+  closeModal('quick-dump-modal');
+  toast('Pensamiento capturado. ¡Vuelve al enfoque!');
+}
+
+// ============================================================
+// CALENDAR
+// ============================================================
+let calDate=new Date();
+function renderCalendar(){
+  const y=calDate.getFullYear(),m=calDate.getMonth();
+  const months=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+  document.getElementById('cal-month-label').textContent=months[m]+' '+y;
+
+  const thisMonthSessions=sessions.filter(s=>{const d=new Date(s.date);return d.getFullYear()===y&&d.getMonth()===m;});
+  const totalMins=thisMonthSessions.reduce((a,s)=>a+s.minutes,0);
+  const activeDays=new Set(thisMonthSessions.map(s=>s.date)).size;
+  document.getElementById('cal-stats').innerHTML=`
+    <div class="stat-card"><div class="stat-val">${thisMonthSessions.length}</div><div class="stat-label">SESIONES ESTE MES</div></div>
+    <div class="stat-card"><div class="stat-val">${Math.floor(totalMins/60)}h</div><div class="stat-label">HORAS ESTE MES</div></div>
+    <div class="stat-card"><div class="stat-val">${activeDays}</div><div class="stat-label">DÍAS ACTIVOS</div></div>
+    <div class="stat-card"><div class="stat-val">${stats.streak}</div><div class="stat-label">RACHA ACTUAL</div></div>`;
+
+  const first=new Date(y,m,1);
+  const last=new Date(y,m+1,0);
+  const startDow=(first.getDay()+6)%7;
+  const today=new Date().toISOString().split('T')[0];
+
+  const grid=document.getElementById('cal-grid');
+  grid.innerHTML='';
+
+  for(let i=0;i<startDow;i++){
+    const d=new Date(y,m,-(startDow-1-i));
+    const cell=document.createElement('div');
+    cell.className='cal-cell other-month';
+    cell.textContent=d.getDate();
+    grid.appendChild(cell);
+  }
+
+  for(let d=1;d<=last.getDate();d++){
+    const dateStr=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const hasSess=sessions.some(s=>s.date===dateStr);
+    const isToday=dateStr===today;
+    const cell=document.createElement('div');
+    cell.className='cal-cell'+(isToday?' today':'')+(hasSess?' has-session':'');
+    cell.textContent=d;
+    cell.onclick=()=>showCalDay(dateStr);
+    grid.appendChild(cell);
+  }
+
+  const remaining=(7-((startDow+last.getDate())%7))%7;
+  for(let i=1;i<=remaining;i++){
+    const cell=document.createElement('div');
+    cell.className='cal-cell other-month';
+    cell.textContent=i;
+    grid.appendChild(cell);
+  }
+}
+
+function calPrev(){calDate.setMonth(calDate.getMonth()-1);renderCalendar();}
+function calNext(){calDate.setMonth(calDate.getMonth()+1);renderCalendar();}
+
+function showCalDay(date){
+  const daySessions=sessions.filter(s=>s.date===date);
+  const detail=document.getElementById('cal-day-detail');
+  const title=document.getElementById('cal-detail-title');
+  const content=document.getElementById('cal-detail-content');
+  detail.style.display='block';
+  title.textContent=`SESIONES DEL ${date}`;
+  if(daySessions.length===0){content.innerHTML='<p class="mono" style="color:var(--text3);font-size:13px">Sin sesiones registradas.</p>';return;}
+  content.innerHTML=daySessions.map(s=>{
+    const subj=subjects.find(sub=>sub.id===s.subject);
+    return `<div class="session-item"><div class="session-dot" style="background:${subj?subj.color:'var(--accent)'}"></div><div class="session-info"><div class="subj">${subj?subj.name:'Sin Materia'}</div></div><div class="session-dur">${s.minutes}m</div></div>`;
+  }).join('');
+}
+
+// ============================================================
+// SETTINGS
+// ============================================================
+const BG_OPTIONS=[
+  {id:'none',    label:'NINGUNO',          cat:'básico', url:''},
+  {id:'cyber',   label:'LLUVIA CYBER',     cat:'cyberpunk', url:'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1920&q=80'},
+  {id:'city',    label:'CIUDAD NEÓN',      cat:'cyberpunk', url:'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?w=1920&q=80'},
+  {id:'space',   label:'ESPACIO PROFUNDO', cat:'sci-fi',   url:'https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?w=1920&q=80'},
+  {id:'dark',    label:'ACADEMIA OSCURA',  cat:'academia', url:'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=1920&q=80'},
+  {id:'forest',  label:'BOSQUE NOCTURNO',  cat:'naturaleza',url:'https://images.unsplash.com/photo-1448375240586-882707db888b?w=1920&q=80'},
+  {id:'mountain',label:'MONTAÑA',          cat:'naturaleza',url:'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1920&q=80'},
+  {id:'rain',    label:'LLUVIA URBANA',    cat:'ambiente', url:'https://images.unsplash.com/photo-1428348048484-6a71f8a5e561?w=1920&q=80'},
+  {id:'desk',    label:'ESCRITORIO LOFI',  cat:'lofi',    url:'https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?w=1920&q=80'},
+  {id:'cockpit', label:'CABINA TÁCTICA',   cat:'sci-fi',  url:'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1920&q=80'},
+  {id:'library', label:'BIBLIOTECA',       cat:'academia', url:'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?w=1920&q=80'},
+  {id:'neon',    label:'CALLE NEÓN',       cat:'cyberpunk',url:'https://images.unsplash.com/photo-1518005020951-eccb494ad742?w=1920&q=80'}
+];
+
+function renderSettings(){
+  // MODE SELECTOR — now shows F1 teams in a compact 2-col grid
+  const modeDiv=document.getElementById('mode-selector');
+  if(modeDiv) modeDiv.innerHTML=''; // modes replaced by full theme grid below
+
+  const thDiv=document.getElementById('theme-selector');
+  thDiv.innerHTML=Object.entries(THEMES).map(([k,t])=>`
+    <div class="theme-card${settings.theme===k?' active':''}"
+         onclick="applyTheme('${k}');renderSettings()"
+         title="${t.team}">
+      <div class="theme-livery" style="background:${t.livery}"></div>
+      <div class="theme-name" style="color:${settings.theme===k?t.accent:'var(--text2)'};font-size:9px;letter-spacing:1px;font-weight:700">${t.name}</div>
+      <div class="theme-team-badge" style="${settings.theme===k?'color:'+t.accent2+';opacity:.7':''}">${t.team}</div>
+    </div>`).join('');
+
+  document.getElementById('set-animations').checked=settings.animations!==false;
+  document.getElementById('set-glow').checked=settings.glow!==false;
+  document.getElementById('set-autostart').checked=settings.autostart||false;
+
+  const soundOn=settings.soundEnabled!==false;
+  if(document.getElementById('set-sound'))document.getElementById('set-sound').checked=soundOn;
+  const vol=Math.round((settings.volume||0.7)*100);
+  if(document.getElementById('set-volume'))document.getElementById('set-volume').value=vol;
+  if(document.getElementById('vol-display'))document.getElementById('vol-display').textContent=vol+'%';
+
+  if(document.getElementById('set-quotes'))document.getElementById('set-quotes').checked=settings.showQuotes!==false;
+  renderCustomQuotesList();
+
+  const bgDiv=document.getElementById('bg-selector');
+  bgDiv.innerHTML=BG_OPTIONS.map(b=>`
+    <div class="mode-card${settings.selectedBg===b.id?' active':''}" onclick="selectBg('${b.id}')" style="padding:8px;text-align:center">
+      ${b.url?`<div style="width:100%;height:36px;border-radius:2px;background:url(${b.url}) center/cover;margin-bottom:6px"></div>`:'<div style="width:100%;height:36px;border-radius:2px;background:var(--bg4);margin-bottom:6px;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:10px">NINGUNO</div>'}
+      <div style="font-size:9px;font-family:var(--font-mono);letter-spacing:1px;color:var(--text3)">${b.label}</div>
+    </div>`).join('');
+
+  const ACHIEV=[
+    {id:'first_session',name:'PRIMER DESPEGUE',    desc:'Completa tu primera sesión',    icon:'🚀',check:()=>stats.totalSessions>=1},
+    {id:'ten_sessions', name:'ÓRBITA ESTABLE',     desc:'Completa 10 sesiones',          icon:'⚡',check:()=>stats.totalSessions>=10},
+    {id:'fifty_sessions',name:'PILOTO ÉLITE',      desc:'Completa 50 sesiones',          icon:'🎯',check:()=>stats.totalSessions>=50},
+    {id:'streak_3',     name:'IMPULSO BLOQUEADO',  desc:'Racha de 3 días',               icon:'🔥',check:()=>stats.streak>=3},
+    {id:'streak_7',     name:'GUERRERO SEMANAL',   desc:'Racha de 7 días',               icon:'💥',check:()=>stats.streak>=7},
+    {id:'hour_10',      name:'DIEZ HORAS ADENTRO', desc:'Estudia 10 horas en total',     icon:'⏱',check:()=>stats.totalMinutes>=600},
+    {id:'subjects_3',   name:'MULTIDOMINIO',       desc:'Agrega 3 o más materias',       icon:'📡',check:()=>subjects.length>=3},
+    {id:'dump_10',      name:'FRANCOTIRADOR MENTAL',desc:'Captura 10 notas mentales',    icon:'🧠',check:()=>notes.length>=10},
+  ];
+
+  const div=document.getElementById('achievements-list');
+  div.innerHTML=ACHIEV.map(a=>{
+    const unlocked=a.check();
+    if(unlocked&&!achievements.includes(a.id)){achievements.push(a.id);save(KEYS.achievements,achievements);}
+    return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);opacity:${unlocked?1:.4}">
+      <span style="font-size:20px">${a.icon}</span>
+      <div style="flex:1">
+        <div style="font-family:var(--font-hud);font-size:11px;font-weight:600;letter-spacing:1px;color:${unlocked?'var(--accent)':'var(--text3)'}">${a.name}</div>
+        <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono)">${a.desc}</div>
+      </div>
+      ${unlocked?'<span class="tag tag-green" style="font-size:9px">DESBLOQUEADO</span>':'<span class="tag" style="background:var(--bg4);color:var(--text3);font-size:9px">BLOQUEADO</span>'}
+    </div>`;
+  }).join('');
+}
+
+function selectBg(id){settings.selectedBg=id;saveSettings();renderSettings();applyBackground();}
+function applyBackground(){
+  const bg=BG_OPTIONS.find(b=>b.id===settings.selectedBg);
+  const el=document.getElementById('session-bg');
+  if(bg&&bg.url)el.style.backgroundImage=`url(${bg.url})`;
+  else el.style.backgroundImage='none';
+}
+
+function syncAutostart(){
+  settings.autostart=document.getElementById('set-autostart').checked;
+  document.getElementById('autostart-toggle').checked=settings.autostart;
+  saveSettings();
+}
+
+// ============================================================
+// BACKUP VERSION
+// ============================================================
+const BACKUP_VERSION = '1.0.0';
+
+function exportData(){
+  // Full versioned envelope — preserves backward compat
+  const payload = {
+    version:    BACKUP_VERSION,
+    appName:    'OverClock',
+    exportedAt: new Date().toISOString(),
+    data: {
+      sessions,
+      subjects,
+      notes,
+      stats,
+      settings,
+      achievements,
+      exams,
+      examNotes
+    }
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+  const url  = URL.createObjectURL(blob);
+  const ts   = new Date().toISOString().slice(0,10);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `overclock_backup_${ts}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('✓ DATOS EXPORTADOS');
+}
+
+// ============================================================
+// IMPORT SYSTEM
+// ============================================================
+
+// Holds parsed + validated payload while waiting for confirmation
+let _pendingImport = null;
+
+// ── Defaults used to fill missing fields safely ──────────────
+const IMPORT_DEFAULTS = {
+  sessions:     [],
+  subjects:     [],
+  notes:        [],
+  achievements: [],
+  settings: {
+    mode:'deepfocus', theme:'mercedes', autostart:false, animations:true, glow:true,
+    selectedBg:'none', focusMin:25, breakMin:5, longBreakMin:15, preset:'popular',
+    soundEnabled:true, volume:0.7, showQuotes:true, customQuotes:[]
+  },
+  stats: {
+    totalMinutes:0, totalSessions:0, streak:0, longestStreak:0,
+    lastStudyDate:'', xp:0, level:1, focusScore:72,
+    weekData:[0,0,0,0,0,0,0], heatmap:{}, sessionHistory:[]
+  }
+};
+
+// ── Open native file picker ──────────────────────────────────
+function triggerImport() {
+  const inp = document.getElementById('import-file-input');
+  if (inp) { inp.value = ''; inp.click(); }
+}
+
+// ── Step 1: Read file from <input> ───────────────────────────
+function handleImportFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  if (!file.name.endsWith('.json') && file.type !== 'application/json') {
+    toast('⚠ SOLO SE ADMITEN ARCHIVOS .JSON');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload  = (e) => parseAndValidateImport(e.target.result, file.name);
+  reader.onerror = ()  => toast('⚠ ERROR AL LEER EL ARCHIVO');
+  reader.readAsText(file, 'utf-8');
+}
+
+// ── Step 2: Parse JSON + validate structure ──────────────────
+function parseAndValidateImport(raw, filename) {
+  // 1. Parse JSON
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    toast('⚠ ARCHIVO INVÁLIDO: NO ES JSON VÁLIDO');
+    return;
+  }
+
+  // 2. Detect envelope format
+  // New format: { version, appName, exportedAt, data: { sessions, ... } }
+  // Legacy format (pre-v1): { sessions, subjects, notes, stats, settings, achievements, exported }
+  let data, version, exportedAt, versionMismatch = false, versionNote = '';
+
+  if (parsed.version && parsed.data && typeof parsed.data === 'object') {
+    // Versioned envelope
+    version    = parsed.version || '?';
+    exportedAt = parsed.exportedAt || '?';
+    data       = parsed.data;
+
+    // Basic semver major check
+    const incomingMajor = parseInt((version.split('.')[0]) || '1', 10);
+    const currentMajor  = parseInt(BACKUP_VERSION.split('.')[0], 10);
+    if (incomingMajor !== currentMajor) {
+      versionMismatch = true;
+      versionNote = `Versión del backup: ${version} — Versión actual: ${BACKUP_VERSION}. Puede haber campos faltantes; se usarán valores predeterminados.`;
+    }
+  } else if (parsed.sessions !== undefined || parsed.subjects !== undefined) {
+    // Legacy format — wrap it
+    version    = 'legacy';
+    exportedAt = parsed.exported || '(desconocido)';
+    data       = {
+      sessions:     parsed.sessions,
+      subjects:     parsed.subjects,
+      notes:        parsed.notes,
+      stats:        parsed.stats,
+      settings:     parsed.settings,
+      achievements: parsed.achievements
+    };
+    versionMismatch = true;
+    versionNote = 'Formato legado detectado (sin versión). Los datos serán importados con compatibilidad hacia atrás.';
+  } else {
+    toast('⚠ ESTRUCTURA INVÁLIDA: EL ARCHIVO NO PARECE UN BACKUP DE OVERCLOCK');
+    return;
+  }
+
+  // 3. Validate required keys exist at the data level
+  const required = ['sessions','subjects','stats','settings'];
+  const missing  = required.filter(k => data[k] === undefined);
+  if (missing.length > 0) {
+    toast(`⚠ BACKUP INCOMPLETO: FALTAN CAMPOS (${missing.join(', ')})`);
+    return;
+  }
+
+  // 4. Validate array types for the main collections
+  if (!Array.isArray(data.sessions))     data.sessions     = [];
+  if (!Array.isArray(data.subjects))     data.subjects     = [];
+  if (!Array.isArray(data.notes))        data.notes        = [];
+  if (!Array.isArray(data.achievements)) data.achievements = [];
+
+  // 5. Validate stats is an object
+  if (typeof data.stats !== 'object' || Array.isArray(data.stats)) data.stats = {};
+
+  // 6. Validate settings is an object
+  if (typeof data.settings !== 'object' || Array.isArray(data.settings)) data.settings = {};
+
+  // All good — store pending import and open confirmation modal
+  _pendingImport = { data, version, exportedAt, versionMismatch, versionNote, filename };
+  openImportModal(_pendingImport);
+}
+
+// ── Step 3: Show confirmation modal with summary ─────────────
+function openImportModal(payload) {
+  const { data, version, exportedAt, versionMismatch, versionNote, filename } = payload;
+
+  // Build readable summary
+  const dateStr = exportedAt !== '?' && exportedAt !== '(desconocido)'
+    ? new Date(exportedAt).toLocaleString('es-AR', {dateStyle:'medium', timeStyle:'short'})
+    : exportedAt;
+
+  const totalMinStr = data.stats.totalMinutes
+    ? Math.round(data.stats.totalMinutes / 60) + 'h ' + (data.stats.totalMinutes % 60) + 'min'
+    : '—';
+
+  document.getElementById('import-summary').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 16px">
+      <span style="color:var(--text3)">ARCHIVO</span>
+      <span style="color:var(--text)">${filename}</span>
+      <span style="color:var(--text3)">VERSIÓN</span>
+      <span style="color:var(--accent)">${version}</span>
+      <span style="color:var(--text3)">EXPORTADO</span>
+      <span style="color:var(--text)">${dateStr}</span>
+      <span style="color:var(--text3)">SESIONES</span>
+      <span style="color:var(--text)">${data.sessions.length}</span>
+      <span style="color:var(--text3)">MATERIAS</span>
+      <span style="color:var(--text)">${data.subjects.length}</span>
+      <span style="color:var(--text3)">NOTAS MENTALES</span>
+      <span style="color:var(--text)">${(data.notes||[]).length}</span>
+      <span style="color:var(--text3)">TIEMPO TOTAL</span>
+      <span style="color:var(--text)">${totalMinStr}</span>
+      <span style="color:var(--text3)">RACHA</span>
+      <span style="color:var(--text)">${data.stats.streak || 0} días</span>
+      <span style="color:var(--text3)">XP</span>
+      <span style="color:var(--text)">${data.stats.xp || 0}</span>
+      <span style="color:var(--text3)">LOGROS</span>
+      <span style="color:var(--text)">${(data.achievements||[]).length}</span>
+    </div>`;
+
+  // Version warning panel
+  const warnEl = document.getElementById('import-version-warn');
+  if (versionMismatch && versionNote) {
+    warnEl.style.display = 'block';
+    warnEl.textContent   = '⚠ ' + versionNote;
+  } else {
+    warnEl.style.display = 'none';
+  }
+
+  document.getElementById('import-modal').classList.add('open');
+}
+
+// ── Step 4: Apply import transactionally ────────────────────
+function confirmImport() {
+  if (!_pendingImport) { closeModal('import-modal'); return; }
+
+  const { data } = _pendingImport;
+
+  // Deep merge incoming data with defaults to fill any missing fields
+  function mergeWithDefaults(incoming, defaults) {
+    if (typeof defaults !== 'object' || Array.isArray(defaults)) return incoming;
+    const result = Object.assign({}, defaults);
+    for (const key of Object.keys(incoming)) {
+      if (incoming[key] !== undefined && incoming[key] !== null) {
+        result[key] = incoming[key];
+      }
+    }
+    return result;
+  }
+
+  // Build safe copies — never mutate pending import directly
+  const newSessions     = Array.isArray(data.sessions)     ? data.sessions     : [];
+  const newSubjects     = Array.isArray(data.subjects)     ? data.subjects     : [];
+  const newNotes        = Array.isArray(data.notes)        ? data.notes        : [];
+  const newAchievements = Array.isArray(data.achievements) ? data.achievements : [];
+  const newExams        = Array.isArray(data.exams)        ? data.exams        : [];
+  const newExamNotes    = Array.isArray(data.examNotes)    ? data.examNotes    : [];
+  const newStats        = mergeWithDefaults(data.stats    || {}, IMPORT_DEFAULTS.stats);
+  const newSettings     = mergeWithDefaults(data.settings || {}, IMPORT_DEFAULTS.settings);
+
+  // Atomic write — all or nothing
+  try {
+    save(KEYS.sessions,     newSessions);
+    save(KEYS.subjects,     newSubjects);
+    save(KEYS.notes,        newNotes);
+    save(KEYS.achievements, newAchievements);
+    save(KEYS.stats,        newStats);
+    save(KEYS.settings,     newSettings);
+    save(KEYS.exams,        newExams);
+    save(KEYS.examNotes,    newExamNotes);
+  } catch (err) {
+    closeModal('import-modal');
+    toast('⚠ ERROR AL GUARDAR: ' + (err.message || 'localStorage lleno'));
+    return;
+  }
+
+  // Apply to live state
+  sessions     = newSessions;
+  subjects     = newSubjects;
+  notes        = newNotes;
+  achievements = newAchievements;
+  stats        = newStats;
+  settings     = newSettings;
+  exams        = newExams;
+  examNotes    = newExamNotes;
+
+  // Refresh UI — only touch what's needed
+  applyTheme(settings.theme || 'mercedes');
+  populateSubjectSelect();
+  renderHome();
+  renderSettings();
+
+  // Refresh timer defaults from imported settings
+  if (document.getElementById('cus-focus')) {
+    document.getElementById('cus-focus').value    = settings.focusMin    || 25;
+    document.getElementById('cus-break').value    = settings.breakMin    || 5;
+    document.getElementById('cus-long').value     = settings.longBreakMin|| 15;
+    document.getElementById('cus-focus-val').textContent = settings.focusMin    || 25;
+    document.getElementById('cus-break-val').textContent = settings.breakMin    || 5;
+    document.getElementById('cus-long-val').textContent  = settings.longBreakMin|| 15;
+  }
+
+  _pendingImport = null;
+  closeModal('import-modal');
+  toast('✓ DATOS IMPORTADOS CORRECTAMENTE');
+}
+
+// ============================================================
+
+function resetStats(){
+  if(!confirm('¿REINICIAR TODAS LAS ESTADÍSTICAS? Esta acción no se puede deshacer.'))return;
+  sessions=[];stats={totalMinutes:0,totalSessions:0,streak:0,longestStreak:0,lastStudyDate:'',xp:0,level:1,focusScore:72,weekData:[0,0,0,0,0,0,0],heatmap:{},sessionHistory:[]};
+  save(KEYS.sessions,sessions);save(KEYS.stats,stats);
+  toast('Estadísticas reiniciadas.');
+}
+
+// ============================================================
+// PROCEDURAL SOUND SYSTEM (Web Audio API)
+// ============================================================
+let audioCtx=null;
+
+function getAudioCtx(){
+  if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(freq,type,duration,vol,delay=0){
+  if(settings.soundEnabled===false)return;
+  try{
+    const ctx=getAudioCtx();
+    const osc=ctx.createOscillator();
+    const gain=ctx.createGain();
+    osc.connect(gain);gain.connect(ctx.destination);
+    osc.type=type;
+    osc.frequency.setValueAtTime(freq,ctx.currentTime+delay);
+    osc.frequency.exponentialRampToValueAtTime(freq*0.5,ctx.currentTime+delay+duration*0.8);
+    const v=(settings.volume||0.7)*vol;
+    gain.gain.setValueAtTime(0,ctx.currentTime+delay);
+    gain.gain.linearRampToValueAtTime(v,ctx.currentTime+delay+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+delay+duration);
+    osc.start(ctx.currentTime+delay);
+    osc.stop(ctx.currentTime+delay+duration);
+  }catch(e){}
+}
+
+function playSound(event){
+  if(settings.soundEnabled===false)return;
+  switch(event){
+    case 'start':
+      playTone(440,'sine',0.15,0.4);
+      playTone(660,'sine',0.15,0.3,0.12);
+      playTone(880,'sine',0.2,0.25,0.24);
+      break;
+    case 'break':
+      playTone(880,'sine',0.3,0.3);
+      playTone(660,'sine',0.3,0.25,0.18);
+      playTone(440,'sine',0.4,0.2,0.36);
+      break;
+    case 'longbreak':
+      playTone(523,'triangle',0.3,0.35);
+      playTone(659,'triangle',0.3,0.3,0.2);
+      playTone(784,'triangle',0.5,0.25,0.4);
+      playTone(1047,'sine',0.6,0.2,0.65);
+      break;
+    case 'end':
+      playTone(660,'square',0.08,0.2);
+      playTone(880,'sine',0.25,0.3,0.1);
+      playTone(660,'sine',0.2,0.2,0.35);
+      break;
+    case 'ui':
+      playTone(880,'sine',0.07,0.15);
+      break;
+  }
+}
+
+function testSound(){ playSound('start'); }
+
+// ============================================================
+// MOTIVATIONAL QUOTES SYSTEM
+// ============================================================
+const DEFAULT_QUOTES=[
+  "La disciplina es elegir lo que quieres más por encima de lo que quieres ahora.",
+  "No el momento perfecto. Solo el siguiente paso.",
+  "Un sistema supera a la motivación.",
+  "El esfuerzo no se negocia.",
+  "Cada sesión es una inversión que no caduca.",
+  "El conocimiento compuesto: la única ventaja real.",
+  "No interrumpas a tu enemigo cuando está cometiendo un error. — Napoleón",
+  "Trabaja en silencio. Deja que tu rendimiento hable.",
+  "El cerebro que no se entrena, oxida.",
+  "No hay atajos hacia un lugar que valga la pena ir.",
+  "La constancia construye lo que la inspiración promete.",
+  "La presión forja diamantes. Tú eres el carbono.",
+  "Hoy es el pasado de tu futuro yo.",
+  "Conocimiento profundo, ventaja asimétrica.",
+  "El precio de la excelencia es la atención.",
+  "Misión iniciada. Compromiso total.",
+  "Los sistemas ganan. La motivación oscila.",
+  "Construye el cerebro que merece el resultado.",
+];
+
+let currentQuoteIdx=0;
+
+function getQuotes(){
+  const custom=settings.customQuotes||[];
+  return [...DEFAULT_QUOTES,...custom];
+}
+
+function rotateQuote(){
+  if(settings.showQuotes===false)return;
+  const quotes=getQuotes();
+  currentQuoteIdx=Math.floor(Math.random()*quotes.length);
+  const el=document.getElementById('session-quote');
+  if(el){
+    el.style.opacity='0';
+    setTimeout(()=>{el.textContent='— '+quotes[currentQuoteIdx]+' —';el.style.opacity='.75';},400);
+  }
+}
+
+function addCustomQuote(){
+  const inp=document.getElementById('custom-quote-input');
+  const text=inp.value.trim();
+  if(!text){toast('Escribe una cita primero.');return;}
+  if(!settings.customQuotes)settings.customQuotes=[];
+  settings.customQuotes.push(text);
+  inp.value='';
+  save(KEYS.settings,settings);
+  renderCustomQuotesList();
+  toast('Cita personalizada agregada.');
+}
+
+function deleteCustomQuote(idx){
+  settings.customQuotes.splice(idx,1);
+  save(KEYS.settings,settings);
+  renderCustomQuotesList();
+}
+
+function renderCustomQuotesList(){
+  const el=document.getElementById('custom-quotes-list');
+  if(!el)return;
+  const cq=settings.customQuotes||[];
+  if(cq.length===0){el.innerHTML='<p style="font-size:11px;color:var(--text3);font-family:var(--font-mono)">Sin citas personalizadas aún.</p>';return;}
+  el.innerHTML=cq.map((q,i)=>`<div style="display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)">
+    <div style="flex:1;font-size:12px;color:var(--text2);font-family:var(--font-mono);font-style:italic">"${escapeHtml(q)}"</div>
+    <button class="icon-btn" onclick="deleteCustomQuote(${i})" title="Eliminar"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>`).join('');
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+function saveSettings(){
+  settings.autostart=document.getElementById('autostart-toggle')?.checked||false;
+  settings.animations=document.getElementById('set-animations')?.checked!==false;
+  settings.glow=document.getElementById('set-glow')?.checked!==false;
+  settings.showQuotes=document.getElementById('set-quotes')?.checked!==false;
+  const tzSel=document.getElementById('set-timezone');
+  if(tzSel) settings.examTimezone=tzSel.value;
+  save(KEYS.settings,settings);
+}
+
+function saveSoundSettings(){
+  settings.soundEnabled=document.getElementById('set-sound')?.checked!==false;
+  const v=parseInt(document.getElementById('set-volume')?.value||70)/100;
+  settings.volume=v;
+  if(document.getElementById('vol-display'))document.getElementById('vol-display').textContent=Math.round(v*100)+'%';
+  save(KEYS.settings,settings);
+}
+
+function checkAchievements(){
+  const checks=[
+    {id:'first_session',check:stats.totalSessions>=1,name:'PRIMER DESPEGUE'},
+    {id:'ten_sessions',check:stats.totalSessions>=10,name:'ÓRBITA ESTABLE'},
+    {id:'streak_3',check:stats.streak>=3,name:'IMPULSO BLOQUEADO'},
+    {id:'hour_10',check:stats.totalMinutes>=600,name:'DIEZ HORAS ADENTRO'},
+  ];
+  checks.forEach(c=>{if(c.check&&!achievements.includes(c.id)){achievements.push(c.id);save(KEYS.achievements,achievements);toast('🏆 LOGRO: '+c.name);}});
+}
+
+function closeModal(id){document.getElementById(id).classList.remove('open');}
+function escapeHtml(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML;}
+function formatTime(ts){const d=new Date(ts);return d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}
+
+let toastTimer=null;
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),2800);
+}
+
+// ============================================================
+// EXÁMENES SYSTEM
+// ============================================================
+
+const EXAM_TYPES = ['Parcial','Recuperatorio','Final','TP','Entrega','Oral','Quiz','Otro'];
+
+// ── Timezone helpers ─────────────────────────────────────────
+function getSelectedTimezone() {
+  const sel = settings.examTimezone || 'auto';
+  if (sel === 'auto') return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return sel;
+}
+
+function nowInTZ() {
+  const tz = getSelectedTimezone();
+  return new Date(new Date().toLocaleString('en-US', { timeZone: tz }));
+}
+
+function examDateInTZ(exam) {
+  const tz = getSelectedTimezone();
+  const dtStr = exam.date + 'T' + (exam.time || '23:59');
+  const local = new Date(dtStr);
+  // Convert local string to target TZ
+  const inTZ = new Date(local.toLocaleString('en-US', { timeZone: tz }));
+  return inTZ;
+}
+
+// ── Status resolution ────────────────────────────────────────
+function resolveExamStatus(exam) {
+  if (exam.status === 'approved' || exam.status === 'failed') return exam.status;
+  const now  = nowInTZ();
+  const dt   = examDateInTZ(exam);
+  const diff = dt - now;
+  if (diff <= 0 && diff > -86400000) return 'today-state'; // within 24h past
+  if (diff < 0) return 'past-pending'; // overdue, still pending
+  return 'pending';
+}
+
+function isPastExam(exam) {
+  const s = resolveExamStatus(exam);
+  return exam.status === 'approved' || exam.status === 'failed' || s === 'past-pending';
+}
+
+// ── Countdown math ───────────────────────────────────────────
+function getCountdown(exam) {
+  const now  = nowInTZ();
+  const dt   = examDateInTZ(exam);
+  const diff = Math.max(0, dt - now);
+  const totalSec = Math.floor(diff / 1000);
+  const days  = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins  = Math.floor((totalSec % 3600) / 60);
+  const secs  = totalSec % 60;
+  return { days, hours, mins, secs, totalSec };
+}
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+function countdownHTML(exam) {
+  const { days, hours, mins, secs, totalSec } = getCountdown(exam);
+  const urgent = days === 0;
+  const today  = totalSec === 0;
+  const cls = today ? 'today' : urgent ? 'urgent' : '';
+  const u = (n, label) => `
+    <div class="cd-unit">
+      <div class="cd-box ${cls}">${pad2(n)}</div>
+      <div class="cd-label">${label}</div>
+    </div>`;
+  const sep = '<div class="cd-sep">:</div>';
+  return `<div class="exam-countdown">${u(days,'DÍAS')}${sep}${u(hours,'HORAS')}${sep}${u(mins,'MIN')}${sep}${u(secs,'SEG')}</div>`;
+}
+
+// ── Subject colour lookup ────────────────────────────────────
+function subjectColor(subjectId) {
+  const s = subjects.find(s => s.id === subjectId);
+  return s ? s.color : 'var(--accent)';
+}
+function subjectName(subjectId) {
+  const s = subjects.find(s => s.id === subjectId);
+  return s ? s.name : '—';
+}
+
+// ── Render upcoming exams on HOME dashboard ──────────────────
+let _examCountdownTimer = null;
+
+function renderHomeUpcomingExams() {
+  const el = document.getElementById('home-upcoming-exams');
+  if (!el) return;
+
+  const upcoming = exams
+    .filter(e => !isPastExam(e) || resolveExamStatus(e) === 'today-state')
+    .sort((a, b) => examDateInTZ(a) - examDateInTZ(b))
+    .slice(0, 3);
+
+  if (upcoming.length === 0) {
+    el.innerHTML = `<div class="exam-empty">Sin exámenes próximos — <button class="btn btn-ghost" onclick="nav('exams')" style="font-size:9px;padding:3px 8px;display:inline-flex">CREAR EXAMEN →</button></div>`;
+    return;
+  }
+
+  function buildCards() {
+    el.innerHTML = upcoming.map(exam => {
+      const status = resolveExamStatus(exam);
+      const color  = subjectColor(exam.subjectId);
+      return `
+        <div class="exam-card ${status === 'today-state' ? 'today-state' : ''}"
+             style="border-left-color:${color}"
+             onclick="nav('exams')">
+          <div class="exam-card-left">
+            <div class="exam-type-badge" style="color:${color};border-color:${color}40">${exam.type}</div>
+            <div class="exam-card-title">${exam.title}</div>
+            <div class="exam-card-meta">
+              <span>${exam.date}${exam.time ? ' · ' + exam.time : ''}</span>
+              <span style="color:${color}">${subjectName(exam.subjectId)}</span>
+            </div>
+            ${exam.desc ? `<div class="exam-card-desc">${exam.desc}</div>` : ''}
+          </div>
+          ${status === 'today-state'
+            ? `<div class="exam-status-badge today-state" style="align-self:center">HOY</div>`
+            : countdownHTML(exam)}
+        </div>`;
+    }).join('');
+  }
+
+  buildCards();
+
+  // Live countdown tick — restart ticker each renderHome
+  if (_examCountdownTimer) clearInterval(_examCountdownTimer);
+  _examCountdownTimer = setInterval(() => {
+    if (document.getElementById('home-upcoming-exams')) buildCards();
+    else { clearInterval(_examCountdownTimer); _examCountdownTimer = null; }
+  }, 1000);
+}
+
+// ── Save / Delete exam ────────────────────────────────────────
+function saveExam() {
+  const title   = document.getElementById('exam-title-inp').value.trim();
+  const dateVal = document.getElementById('exam-date-inp').value;
+  if (!title)   { toast('⚠ INGRESA UN TÍTULO'); return; }
+  if (!dateVal) { toast('⚠ INGRESA UNA FECHA'); return; }
+
+  const typeSel    = document.getElementById('exam-type-sel').value;
+  const customType = document.getElementById('exam-custom-type-inp').value.trim();
+  const type       = (typeSel === 'Otro' && customType) ? customType : typeSel;
+
+  const editId = document.getElementById('exam-edit-id').value;
+  const exam = {
+    id:        editId || ('ex_' + Date.now()),
+    title,
+    subjectId: document.getElementById('exam-subject-sel').value,
+    desc:      document.getElementById('exam-desc-inp').value.trim(),
+    date:      dateVal,
+    time:      document.getElementById('exam-time-inp').value,
+    type,
+    status:    document.getElementById('exam-status-sel').value,
+    grade:     document.getElementById('exam-grade-inp').value || null,
+    createdAt: editId ? undefined : new Date().toISOString()
+  };
+
+  if (editId) {
+    const idx = exams.findIndex(e => e.id === editId);
+    if (idx >= 0) exams[idx] = { ...exams[idx], ...exam };
+  } else {
+    exams.push(exam);
+  }
+
+  save(KEYS.exams, exams);
+  clearExamForm();
+  renderExamsPage();
+  renderHomeUpcomingExams();
+  toast(editId ? '✓ EXAMEN ACTUALIZADO' : '✓ EXAMEN CREADO');
+}
+
+function deleteExam(id) {
+  exams = exams.filter(e => e.id !== id);
+  save(KEYS.exams, exams);
+  renderExamsPage();
+  renderHomeUpcomingExams();
+  toast('✓ EXAMEN ELIMINADO');
+}
+
+function editExam(id) {
+  const exam = exams.find(e => e.id === id);
+  if (!exam) return;
+  document.getElementById('exam-edit-id').value      = exam.id;
+  document.getElementById('exam-title-inp').value    = exam.title;
+  document.getElementById('exam-desc-inp').value     = exam.desc || '';
+  document.getElementById('exam-date-inp').value     = exam.date;
+  document.getElementById('exam-time-inp').value     = exam.time || '';
+  document.getElementById('exam-subject-sel').value  = exam.subjectId || '';
+  document.getElementById('exam-status-sel').value   = exam.status || 'pending';
+  document.getElementById('exam-grade-inp').value    = exam.grade || '';
+
+  // Handle type
+  const isPreset = EXAM_TYPES.includes(exam.type);
+  document.getElementById('exam-type-sel').value = isPreset ? exam.type : 'Otro';
+  if (!isPreset) {
+    document.getElementById('exam-custom-type-inp').value = exam.type;
+    document.getElementById('exam-custom-type-wrap').style.display = 'block';
+  } else {
+    document.getElementById('exam-custom-type-wrap').style.display = 'none';
+  }
+
+  document.getElementById('exam-form-mode-title').textContent = 'EDITAR EXAMEN';
+  document.getElementById('exam-save-btn').textContent = '✓ GUARDAR CAMBIOS';
+  document.getElementById('exam-cancel-btn').style.display = 'flex';
+  document.getElementById('exam-save-btn').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function cancelExamEdit() {
+  clearExamForm();
+}
+
+function clearExamForm() {
+  document.getElementById('exam-edit-id').value   = '';
+  document.getElementById('exam-title-inp').value = '';
+  document.getElementById('exam-desc-inp').value  = '';
+  document.getElementById('exam-date-inp').value  = '';
+  document.getElementById('exam-time-inp').value  = '';
+  document.getElementById('exam-grade-inp').value = '';
+  document.getElementById('exam-subject-sel').value  = '';
+  document.getElementById('exam-status-sel').value   = 'pending';
+  document.getElementById('exam-type-sel').value      = 'Parcial';
+  document.getElementById('exam-custom-type-inp').value = '';
+  document.getElementById('exam-custom-type-wrap').style.display = 'none';
+  document.getElementById('exam-form-mode-title').textContent = 'CREAR EXAMEN';
+  document.getElementById('exam-save-btn').textContent = '+ CREAR EXAMEN';
+  document.getElementById('exam-cancel-btn').style.display = 'none';
+}
+
+function onExamTypeChange() {
+  const val = document.getElementById('exam-type-sel').value;
+  document.getElementById('exam-custom-type-wrap').style.display = val === 'Otro' ? 'block' : 'none';
+}
+
+// ── Tab switcher ─────────────────────────────────────────────
+let _activeExamTab = 'upcoming';
+function switchExamTab(tab) {
+  _activeExamTab = tab;
+  ['upcoming','history','notes'].forEach(t => {
+    document.getElementById('exam-tab-' + t)?.classList.toggle('active', t === tab);
+    const panel = document.getElementById('exam-panel-' + t);
+    if (panel) panel.style.display = t === tab ? 'block' : 'none';
+  });
+  if (tab === 'upcoming') renderExamsUpcoming();
+  if (tab === 'history')  renderExamsHistory();
+  if (tab === 'notes')    renderExamNotesList();
+}
+
+// ── Render upcoming list (full page) ─────────────────────────
+let _examPageCountdownTimer = null;
+
+function renderExamsUpcoming() {
+  const el = document.getElementById('exams-upcoming-list');
+  if (!el) return;
+
+  const upcoming = exams
+    .filter(e => !isPastExam(e) || resolveExamStatus(e) === 'today-state')
+    .sort((a, b) => examDateInTZ(a) - examDateInTZ(b));
+
+  if (upcoming.length === 0) {
+    el.innerHTML = `<div class="exam-empty">SIN EXÁMENES PRÓXIMOS<br><span style="opacity:.5">Crea uno con el formulario →</span></div>`;
+    return;
+  }
+
+  function buildList() {
+    el.innerHTML = upcoming.map(exam => {
+      const status = resolveExamStatus(exam);
+      const color  = subjectColor(exam.subjectId);
+      return `
+        <div class="exam-list-item ${status}" style="border-left-color:${color}">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+              <div class="exam-type-badge" style="color:${color};border-color:${color}40">${exam.type}</div>
+              <div class="exam-card-title">${exam.title}</div>
+            </div>
+            <div class="exam-card-meta">
+              <span>${exam.date}${exam.time ? ' · ' + exam.time : ''}</span>
+              <span style="color:${color}">${subjectName(exam.subjectId)}</span>
+            </div>
+            ${exam.desc ? `<div class="exam-card-desc" style="max-width:100%;margin-top:3px">${exam.desc}</div>` : ''}
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+            ${status === 'today-state'
+              ? `<div class="exam-status-badge today-state">HOY</div>`
+              : countdownHTML(exam)}
+            <div style="display:flex;gap:6px">
+              <button class="btn btn-ghost" onclick="editExam('${exam.id}')" style="font-size:9px;padding:3px 8px">EDITAR</button>
+              <button class="btn btn-danger" onclick="deleteExam('${exam.id}')" style="font-size:9px;padding:3px 8px">✕</button>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  buildList();
+  if (_examPageCountdownTimer) clearInterval(_examPageCountdownTimer);
+  _examPageCountdownTimer = setInterval(() => {
+    if (document.getElementById('exams-upcoming-list') && _activeExamTab === 'upcoming') buildList();
+    else { clearInterval(_examPageCountdownTimer); _examPageCountdownTimer = null; }
+  }, 1000);
+}
+
+// ── Render history list ───────────────────────────────────────
+function renderExamsHistory() {
+  const avgEl  = document.getElementById('exam-avg-bar');
+  const listEl = document.getElementById('exams-history-list');
+  if (!listEl) return;
+
+  const past = exams
+    .filter(e => isPastExam(e))
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  // Average grade
+  const graded = past.filter(e => e.grade !== null && e.grade !== '' && !isNaN(e.grade));
+  const avg = graded.length > 0
+    ? (graded.reduce((s, e) => s + parseFloat(e.grade), 0) / graded.length).toFixed(1)
+    : null;
+
+  if (avgEl) avgEl.innerHTML = avg
+    ? `<div class="exam-avg-val">${avg}</div><div><div class="exam-avg-label">PROMEDIO DE NOTAS</div><div style="font-size:10px;color:var(--text3);font-family:var(--font-mono)">${graded.length} exámenes calificados</div></div>`
+    : `<div style="font-family:var(--font-mono);font-size:10px;color:var(--text3)">Sin notas registradas aún</div>`;
+
+  if (past.length === 0) {
+    listEl.innerHTML = `<div class="exam-empty">SIN HISTORIAL AÚN</div>`;
+    return;
+  }
+
+  listEl.innerHTML = past.map(exam => {
+    const color  = subjectColor(exam.subjectId);
+    const status = exam.status === 'approved' ? 'approved' : exam.status === 'failed' ? 'failed' : 'past-pending';
+    const gradeStr = exam.grade !== null && exam.grade !== '' ? parseFloat(exam.grade).toFixed(1) : '—';
+    return `
+      <div class="exam-list-item ${status}" style="border-left-color:${color}">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+            <div class="exam-type-badge" style="color:${color};border-color:${color}40">${exam.type}</div>
+            <div class="exam-card-title">${exam.title}</div>
+            <div class="exam-status-badge ${status}">${status === 'approved' ? 'APROBADO' : status === 'failed' ? 'REPROBADO' : 'PENDIENTE'}</div>
+          </div>
+          <div class="exam-card-meta">
+            <span>${exam.date}</span>
+            <span style="color:${color}">${subjectName(exam.subjectId)}</span>
+          </div>
+          ${exam.desc ? `<div class="exam-card-desc" style="max-width:100%;margin-top:3px">${exam.desc}</div>` : ''}
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+          <div class="exam-grade-display ${status}">${gradeStr}</div>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-ghost" onclick="editExam('${exam.id}')" style="font-size:9px;padding:3px 8px">EDITAR</button>
+            <button class="btn btn-danger" onclick="deleteExam('${exam.id}')" style="font-size:9px;padding:3px 8px">✕</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ── Render exam notes ─────────────────────────────────────────
+function saveExamNotes() {
+  const text = document.getElementById('exam-notes-input').value.trim();
+  if (!text) return;
+  examNotes.push({ id: 'en_' + Date.now(), text, createdAt: new Date().toISOString() });
+  save(KEYS.examNotes, examNotes);
+  document.getElementById('exam-notes-input').value = '';
+  renderExamNotesList();
+  toast('✓ NOTA GUARDADA');
+}
+
+function deleteExamNote(id) {
+  examNotes = examNotes.filter(n => n.id !== id);
+  save(KEYS.examNotes, examNotes);
+  renderExamNotesList();
+}
+
+function renderExamNotesList() {
+  const el = document.getElementById('exam-notes-saved-list');
+  if (!el) return;
+  if (examNotes.length === 0) {
+    el.innerHTML = `<div class="exam-empty">SIN NOTAS AÚN</div>`;
+    return;
+  }
+  el.innerHTML = [...examNotes].reverse().map(n => `
+    <div class="dump-item">
+      <div class="dump-item-content">
+        <div class="dump-item-text">${n.text}</div>
+        <div class="dump-item-meta"><span class="dump-time">${new Date(n.createdAt).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</span></div>
+      </div>
+      <button class="icon-btn" onclick="deleteExamNote('${n.id}')">
+        <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>`).join('');
+}
+
+// ── Full exams page render ────────────────────────────────────
+function renderExamsPage() {
+  // Populate subject select in form
+  const sel = document.getElementById('exam-subject-sel');
+  if (sel) {
+    const currentVal = sel.value;
+    sel.innerHTML = '<option value="">— Seleccionar materia —</option>' +
+      subjects.map(s => `<option value="${s.id}" ${currentVal === s.id ? 'selected' : ''}>${s.name}</option>`).join('');
+  }
+
+  // Auto-update status: move past-pending to history automatically
+  let changed = false;
+  exams.forEach(exam => {
+    if (exam.status === 'pending') {
+      const dt  = examDateInTZ(exam);
+      const now = nowInTZ();
+      if (dt < now && (now - dt) > 86400000) {
+        // more than 24h past: keep pending status but it will show in history
+        // We don't auto-change status — user decides pass/fail
+      }
+    }
+  });
+
+  switchExamTab(_activeExamTab);
+}
+
+// ── Populate timezone select ──────────────────────────────────
+function populateTimezoneSelect() {
+  const sel = document.getElementById('set-timezone');
+  if (!sel) return;
+  const common = [
+    'America/Argentina/Buenos_Aires','America/Bogota','America/Lima','America/Santiago',
+    'America/Mexico_City','America/New_York','America/Chicago','America/Denver','America/Los_Angeles',
+    'Europe/Madrid','Europe/London','Europe/Berlin','Europe/Paris',
+    'Europe/Rome','Asia/Tokyo','Asia/Shanghai','Asia/Kolkata','Australia/Sydney',
+    'Pacific/Auckland','UTC'
+  ];
+  const current = settings.examTimezone || 'auto';
+  sel.innerHTML = `<option value="auto"${current==='auto'?' selected':''}>Detección automática (${Intl.DateTimeFormat().resolvedOptions().timeZone})</option>` +
+    common.map(tz => `<option value="${tz}"${current===tz?' selected':''}>${tz}</option>`).join('');
+}
+
+// ============================================================
+// INIT
+// ============================================================
+function init(){
+  applyTheme(settings.theme||'mercedes');
+  applyBackground();
+
+  setTimerPhase('focus');
+  updateCycles();
+  updatePresetInfo();
+
+  const presetMap={'popular':0,'medium':1,'extended':2,'custom':3};
+  const tabs=document.querySelectorAll('.preset-tab');
+  const pi=presetMap[settings.preset||'popular']||0;
+  tabs.forEach(t=>t.classList.remove('active'));
+  if(tabs[pi])tabs[pi].classList.add('active');
+  timer.preset=settings.preset||'popular';
+
+  if(document.getElementById('cus-focus')){
+    document.getElementById('cus-focus').value=settings.focusMin||25;
+    document.getElementById('cus-break').value=settings.breakMin||5;
+    document.getElementById('cus-long').value=settings.longBreakMin||15;
+    document.getElementById('cus-focus-val').textContent=settings.focusMin||25;
+    document.getElementById('cus-break-val').textContent=settings.breakMin||5;
+    document.getElementById('cus-long-val').textContent=settings.longBreakMin||15;
+  }
+
+  if(document.getElementById('autostart-toggle'))
+    document.getElementById('autostart-toggle').checked=settings.autostart||false;
+
+  populateSubjectSelect();
+  populateTimezoneSelect();
+  renderHome();
+  rotateQuote();
+
+  setInterval(rotateQuote, 300000);
+
+  document.querySelectorAll('.modal-overlay').forEach(m=>{
+    m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');});
+  });
+
+  document.getElementById('dump-input')?.addEventListener('keydown',e=>{if(e.key==='Enter')addDumpNote();});
+
+  if(sessions.length===0&&subjects.length===0){
+    subjects=[
+      {id:'demo1',name:'CÁLCULO III',   color:'#00e5ff',icon:'📐',totalMinutes:120,sessions:4},
+      {id:'demo2',name:'ALGORITMOS',    color:'#b052ff',icon:'💻',totalMinutes:90, sessions:3},
+      {id:'demo3',name:'FÍSICA II',     color:'#ef1a2d',icon:'🔬',totalMinutes:60, sessions:2}
+    ];
+    save(KEYS.subjects,subjects);
+    populateSubjectSelect();
+    renderHome();
+  }
+
+  setInterval(()=>{save(KEYS.stats,stats);},30000);
+}
+
+document.addEventListener('DOMContentLoaded',init);
+window.addEventListener('beforeunload',()=>save(KEYS.stats,stats));
+</script>
+</body>
+</html>
