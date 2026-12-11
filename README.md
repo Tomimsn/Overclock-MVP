@@ -1,0 +1,92 @@
+# OVERCLOCK — Study Operating System
+
+A local-first, dark Formula 1 telemetry-inspired study productivity application migrated from standalone HTML (`legacy/overclock_exams.html`) into a modular **Next.js (App Router) + React + TypeScript + Tailwind CSS** architecture.
+
+---
+
+## Core Features
+
+- **Centro de Mando (`/`)** — Dashboard with total focus time, completed sessions, focus score, level/XP progression, 10-segment momentum bar, active calendar-week mini chart, recent sessions, subject distribution doughnut with informative tooltips, and live upcoming exam countdowns.
+- **Sesión de Enfoque (`/session`)** — Drift-free timestamp-based Pomodoro timer with 4 presets (`POPULAR`, `MEDIO`, `EXTENDIDO`, `PERSONALIZADO`), Start / Pause / Resume / Reset Phase / Abort Cycle controls, SVG progress ring, cycle indicators, subject selector, session objective, procedural Web Audio API sound alerts, motivational quotes, wallpapers, and floating Quick Brain Dump modal.
+- **Telemetría (`/telemetry`)** — Real-time derived telemetry cards, accurate Monday–Sunday weekly focus chart, subject distribution pie chart with detailed hover tooltips (name, duration, percentage, session count), 52-week local-date heatmap, 14-day trend line, and sessions-by-subject bar chart.
+- **Materias (`/subjects`)** — Full Create, Edit, and Delete subject management with 10 F1-inspired colors, 15 icons, live session-derived metrics, and safe orphaned-reference handling.
+- **Descarga Mental (`/dump`)** — Frictionless thought capture with Pin, Explore Later, Complete, Delete, and filter views.
+- **Calendario (`/calendar`)** — Monthly calendar navigation with local-date boundaries, monthly totals, active-day indicators, and per-day session inspection.
+- **Exámenes (`/exams`)** — Upcoming, History, and Exam Notes tabs, custom exam types, IANA timezone-accurate countdowns, grade tracking, and grade average bar.
+- **Configuración (`/settings`)** — 10 F1 constructor themes (Mercedes AMG, Ferrari, Red Bull, McLaren, Aston Martin, Alpine, Williams, Haas, Kick Sauber, Visa Cash App RB), working Animation & Glow toggles, Web Audio sound controls, session backgrounds, custom quotes, 8 reactive achievements, timezone selector, and validated JSON Export / Import (Replace or Merge) / Stats Reset.
+- **Atmospheric Visual Engine & PWA** — Theme-reactive canvas telemetry grid, visibility-aware particle field, radial fog volumes, scanline, manifest, and lightweight offline service worker.
+
+---
+
+## Stack
+
+- **Framework:** Next.js (App Router) + React 19 + TypeScript 5
+- **Styling:** Tailwind CSS v4 + CSS Custom Properties (10 F1 themes)
+- **Icons & Charts:** Lucide React, Chart.js
+- **Fonts (bundled locally):** `@fontsource/barlow-condensed`, `@fontsource/ibm-plex-mono`
+- **Validation:** Zod v4
+- **Persistence:** Local-first `localStorage` preserving legacy `oc_*` keys
+- **Testing:** Vitest, React Testing Library, jsdom, Playwright
+
+---
+
+## Getting Started
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### Scripts
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start development server |
+| `npm run build` | Production build |
+| `npm run start` | Serve production build |
+| `npm run typecheck` | TypeScript type checking (`tsc --noEmit`) |
+| `npm run lint` | ESLint check |
+| `npm run test` | Run Vitest unit & component tests |
+| `npm run test:e2e` | Run Playwright end-to-end tests |
+
+---
+
+## Project Structure
+
+```text
+overclock/
+├── legacy/
+│   └── overclock_exams.html         # Untouched original behavioral reference
+├── docs/
+│   ├── AUDIT.md                     # Original application technical audit
+│   ├── DATA_MODEL.md                # Persisted & derived data model
+│   ├── MIGRATION_PLAN.md            # Migration architecture & phases
+│   ├── BEHAVIORAL_CHECKLIST.md      # Feature-by-feature behavioral contract
+│   └── BUG_AUDIT.md                 # Confirmed bugs, root causes & security review
+├── public/
+│   ├── manifest.webmanifest         # PWA manifest
+│   ├── icon.svg                     # App icon
+│   └── sw.js                        # Static offline service worker
+├── src/
+│   ├── app/                         # Next.js App Router pages & globals.css
+│   ├── components/                  # UI primitives, Sidebar, Visual Engine, Charts, ExamCountdown
+│   ├── domain/                      # Pure TypeScript models, constants, Zod schemas & business logic
+│   ├── services/                    # Browser APIs (Web Audio API, Quotes)
+│   ├── state/                       # OverclockContext (persistent data + global timer state)
+│   └── storage/                     # Isolated localStorage repository (oc_* keys)
+├── tests/
+│   ├── domain/                      # Unit tests (stats, timer, exams, schemas/storage)
+│   ├── components/                  # React Testing Library integration tests
+│   ├── e2e/                         # Playwright E2E tests
+│   └── fixtures/                    # Real user backup fixture (overclock_backup_2026-12-11.json)
+├── PROJECT_STATE.md
+└── CHANGELOG.md
+```
+
+---
+
+## Data Compatibility
+
+All 8 original `localStorage` keys (`oc_sessions`, `oc_subjects`, `oc_settings`, `oc_notes`, `oc_stats`, `oc_achievements`, `oc_exams`, `oc_exam_notes`) are preserved. Existing backups exported from `overclock_exams.html` (both v1.0.0 versioned envelopes and legacy flat JSON files) can be imported directly under **Configuración → Datos y Respaldo → Importar**, with full Zod validation and a choice to **Replace** or **Merge**.

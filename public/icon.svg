@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#020808"/>
+  <rect x="0" y="0" width="512" height="14" fill="#00d2be"/>
+  <rect x="36" y="36" width="440" height="440" fill="none" stroke="#00d2be" stroke-opacity="0.22" stroke-width="4"/>
+  <path d="M36 96 V36 H96 M416 36 H476 V96 M476 416 V476 H416 M96 476 H36 V416" fill="none" stroke="#00d2be" stroke-width="8"/>
+  <circle cx="256" cy="256" r="142" fill="none" stroke="#00d2be" stroke-opacity="0.25" stroke-width="14" stroke-dasharray="10 18"/>
+  <circle cx="256" cy="256" r="142" fill="none" stroke="#00d2be" stroke-width="14" stroke-dasharray="620 280" stroke-linecap="round" transform="rotate(-90 256 256)"/>
+  <text x="256" y="286" text-anchor="middle" fill="#e2e8f0" font-family="sans-serif" font-weight="800" font-size="112" letter-spacing="12">OC</text>
+</svg>

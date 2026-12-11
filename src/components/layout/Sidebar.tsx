@@ -1,0 +1,84 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  Activity,
+  BookOpen,
+  Calendar,
+  CheckSquare,
+  Clock,
+  Home,
+  PenLine,
+  Settings,
+} from 'lucide-react';
+import { useOverclock } from '@/state/OverclockContext';
+
+const NAV_ITEMS = [
+  { href: '/', label: 'CENTRO DE MANDO', icon: Home },
+  { href: '/session', label: 'SESIÓN DE ENFOQUE', icon: Clock },
+  { href: '/telemetry', label: 'TELEMETRÍA', icon: Activity },
+  { href: '/subjects', label: 'MATERIAS', icon: BookOpen },
+  { href: '/dump', label: 'DESCARGA MENTAL', icon: PenLine },
+  { href: '/calendar', label: 'CALENDARIO', icon: Calendar },
+  { href: '/exams', label: 'EXÁMENES', icon: CheckSquare },
+] as const;
+
+export function Sidebar() {
+  const pathname = usePathname();
+  const { timer } = useOverclock();
+
+  return (
+    <nav className="oc-sidebar" aria-label="Navegación principal">
+      <div className="oc-sidebar-logo">
+        <span className="oc-logo-text">OC</span>
+      </div>
+
+      <div className="oc-nav-track flex flex-col items-center w-full py-2.5">
+        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href;
+          const isTimerRunningHere = href === '/session' && timer.status === 'running';
+          return (
+            <Link
+              key={href}
+              href={href}
+              className={`oc-nav-btn ${active ? 'active' : ''}`}
+              aria-current={active ? 'page' : undefined}
+              aria-label={label}
+            >
+              <span className="oc-nav-indicator" />
+              <Icon size={16} strokeWidth={1.6} />
+              {isTimerRunningHere && (
+                <span
+                  className="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-[var(--green)]"
+                  title="Sesión en curso"
+                />
+              )}
+              <span className="oc-nav-tooltip">{label}</span>
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="oc-sidebar-spacer flex-1" />
+
+      <div className="oc-sidebar-footer flex flex-col items-center py-2.5 gap-1 w-full relative">
+        <div
+          className="oc-mode-dot w-5 h-0.5 my-1 opacity-70"
+          style={{ background: 'var(--accent)' }}
+        />
+        <Link
+          href="/settings"
+          className={`oc-nav-btn ${pathname === '/settings' ? 'active' : ''}`}
+          aria-current={pathname === '/settings' ? 'page' : undefined}
+          aria-label="CONFIGURACIÓN"
+        >
+          <span className="oc-nav-indicator" />
+          <Settings size={16} strokeWidth={1.6} />
+          <span className="oc-nav-tooltip">CONFIGURACIÓN</span>
+        </Link>
+      </div>
+    </nav>
+  );
+}

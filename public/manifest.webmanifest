@@ -1,0 +1,18 @@
+{
+  "name": "OVERCLOCK — Sistema de Estudio",
+  "short_name": "OVERCLOCK",
+  "description": "Sistema de productividad y telemetría de estudio local-first inspirado en Fórmula 1.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020808",
+  "theme_color": "#00d2be",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

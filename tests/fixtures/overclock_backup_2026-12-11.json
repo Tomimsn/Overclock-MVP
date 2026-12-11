@@ -1,0 +1,97 @@
+{
+  "version": "1.0.0",
+  "appName": "OverClock",
+  "exportedAt": "2026-12-11T03:35:34.543Z",
+  "data": {
+    "sessions": [
+      {
+        "id": 1795481601776,
+        "date": "2026-11-24",
+        "minutes": 45,
+        "subject": "1795477169373",
+        "timestamp": "2026-11-24T00:53:21.776Z"
+      },
+      {
+        "id": 1795978893898,
+        "date": "2026-11-29",
+        "minutes": 45,
+        "subject": "1795477169373",
+        "timestamp": "2026-11-29T19:01:33.898Z"
+      },
+      {
+        "id": 1795990301536,
+        "date": "2026-11-29",
+        "minutes": 45,
+        "subject": "1795477169373",
+        "timestamp": "2026-11-29T22:11:41.536Z"
+      },
+      {
+        "id": 1796764061854,
+        "date": "2026-12-08",
+        "minutes": 45,
+        "subject": "1795477169373",
+        "timestamp": "2026-12-08T21:07:41.854Z"
+      }
+    ],
+    "subjects": [
+      {
+        "id": "1795477169373",
+        "name": "ASI",
+        "color": "#e67300",
+        "icon": "💻",
+        "totalMinutes": 180,
+        "sessions": 4,
+        "createdAt": "2026-11-23T23:39:29.373Z"
+      }
+    ],
+    "notes": [],
+    "stats": {
+      "totalMinutes": 180,
+      "totalSessions": 4,
+      "streak": 1,
+      "lastStudyDate": "2026-12-08",
+      "xp": 360,
+      "level": 1,
+      "focusScore": 38,
+      "weekData": [
+        45,
+        45,
+        0,
+        0,
+        0,
+        0,
+        90
+      ],
+      "heatmap": {
+        "2026-11-24": 45,
+        "2026-11-29": 90,
+        "2026-12-08": 45
+      },
+      "sessionHistory": [],
+      "longestStreak": 1
+    },
+    "settings": {
+      "mode": "deep-focus",
+      "theme": "deep-focus",
+      "autostart": false,
+      "animations": true,
+      "glow": true,
+      "selectedBg": "cyber",
+      "focusMin": 45,
+      "breakMin": 5,
+      "longBreakMin": 15,
+      "preset": "custom",
+      "soundEnabled": true,
+      "volume": 0.7,
+      "showQuotes": true,
+      "customQuotes": [],
+      "lastSubject": "1795477169373",
+      "examTimezone": "auto"
+    },
+    "achievements": [
+      "first_session"
+    ],
+    "exams": [],
+    "examNotes": []
+  }
+}
