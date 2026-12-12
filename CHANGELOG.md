@@ -2,6 +2,16 @@
 
 All notable changes in the OVERCLOCK migration and subsequent improvements are documented in this file.
 
+## [2.4.0] — 2026-12-12
+
+### Music Player Rework & Personal Music Library
+- **Persistent Cross-Route Playback (`PersistentEmbedHost.tsx`):** Moved Spotify and YouTube iframe instances to root application level inside `AppShell.tsx`. Navigating away from `/music` no longer destroys or restarts Spotify or YouTube playback; `/music` docks cleanly onto the live persistent iframes.
+- **Official Provider API Adapters:**
+  - `src/services/spotify-adapter.ts`: Official Spotify iFrame API integration supporting play/pause/resume, seek, and `playback_update` sync, while honestly disabling unsupported external prev/next and volume controls.
+  - `src/services/youtube-adapter.ts`: Official YouTube IFrame Player API integration (`youtube-nocookie.com`) supporting play/pause, seek, volume/Pomodoro ducking, and playlist Next/Previous (enabled only when playing a playlist).
+- **Unified Capability-Gated Floating Mini-Player (`MiniMusicPlayer.tsx`):** Works across Ambient/Personal, Spotify, and YouTube Music with live progress, seek, volume (when supported), play/pause, prev/next (when supported), and clear disabled states/tooltips for unsupported provider actions.
+- **Personal Music Library Upgrades:** Added multi-file & drag-and-drop audio upload (`MP3/OGG/WAV/M4A/AAC/WEBM/FLAC`), audio duration probing, playback queue (`add/remove/reorder/clear`), seek scrubber, repeat modes (`all`/`one`/`off`), lazy on-demand IndexedDB Object URL resolution, and `QuotaExceededError` handling.
+
 ## [2.3.0] — 2026-12-12
 
 ### OVERCLOCK Music — Native Ambient Player & External Integrations

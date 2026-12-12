@@ -17,6 +17,7 @@ export type SpotifyParseResult =
       ok: true;
       kind: SpotifyItemKind;
       contentId: string;
+      spotifyUri: string;
       originalUrl: string;
       embedUrl: string;
       defaultTitle: string;
@@ -42,6 +43,7 @@ export function parseSpotifyUrl(rawInput: string): SpotifyParseResult {
       ok: true,
       kind,
       contentId,
+      spotifyUri: `spotify:${kind}:${contentId}`,
       originalUrl: `https://open.spotify.com/${kind}/${contentId}`,
       embedUrl: `https://open.spotify.com/embed/${kind}/${contentId}?utm_source=generator`,
       defaultTitle: defaultSpotifyTitle(kind, contentId),
@@ -101,6 +103,7 @@ export function parseSpotifyUrl(rawInput: string): SpotifyParseResult {
     ok: true,
     kind: rawKind,
     contentId,
+    spotifyUri: `spotify:${rawKind}:${contentId}`,
     originalUrl: `https://open.spotify.com/${rawKind}/${contentId}`,
     embedUrl: `https://open.spotify.com/embed/${rawKind}/${contentId}?utm_source=generator`,
     defaultTitle: defaultSpotifyTitle(rawKind, contentId),
@@ -119,6 +122,8 @@ export type YouTubeParseResult =
       kind: 'track' | 'playlist' | 'external';
       originalUrl: string;
       embedUrl: string | null;
+      youtubeVideoId?: string;
+      youtubeListId?: string;
       defaultTitle: string;
       fallbackReason?: string;
     }
@@ -200,9 +205,11 @@ export function parseYouTubeMusicUrl(rawInput: string): YouTubeParseResult {
     return {
       ok: true,
       embeddable: true,
-      kind: 'track',
+      kind: hasEmbeddableList ? 'playlist' : 'track',
       originalUrl,
       embedUrl,
+      youtubeVideoId: videoId,
+      youtubeListId: hasEmbeddableList && listId ? listId : undefined,
       defaultTitle: `YouTube Music · ${videoId}`,
     };
   }
@@ -215,6 +222,7 @@ export function parseYouTubeMusicUrl(rawInput: string): YouTubeParseResult {
       kind: 'playlist',
       originalUrl,
       embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(listId)}&rel=0&modestbranding=1`,
+      youtubeListId: listId,
       defaultTitle: `YouTube Playlist · ${listId.slice(0, 10)}`,
     };
   }
@@ -270,7 +278,30 @@ export function buildSavedExternalItem(
     embedUrl: parsed.embedUrl,
     embeddable,
     kind: parsed.kind,
+    spotifyUri: 'spotifyUri' in parsed ? parsed.spotifyUri : undefined,
+    youtubeVideoId: 'youtubeVideoId' in parsed ? parsed.youtubeVideoId : undefined,
+    youtubeListId: 'youtubeListId' in parsed ? parsed.youtubeListId : undefined,
     fallbackReason,
     createdAt: new Date().toISOString(),
   };
+}
+
+/** Backfills Spotify URI for items saved before v2.4.0. */
+export function resolveSpotifyUri(item: SavedExternalItem): string | null {
+  if (item.spotifyUri) return item.spotifyUri;
+  const parsed = parseSpotifyUrl(item.originalUrl);
+  return parsed.ok ? parsed.spotifyUri : null;
+}
+
+/** Backfills YouTube video/playlist IDs for items saved before v2.4.0. */
+export function resolveYouTubeIds(item: SavedExternalItem): {
+  videoId?: string;
+  listId?: string;
+} {
+  if (item.youtubeVideoId || item.youtubeListId) {
+    return { videoId: item.youtubeVideoId, listId: item.youtubeListId };
+  }
+  const parsed = parseYouTubeMusicUrl(item.originalUrl);
+  if (!parsed.ok) return {};
+  return { videoId: parsed.youtubeVideoId, listId: parsed.youtubeListId };
 }

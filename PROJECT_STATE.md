@@ -9,7 +9,7 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has c
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (15 test files, 76/76 tests passing)
+- **Unit & Integration Tests (`npm run test`):** PASS (15 test files, 77/77 tests passing)
 - **Production Build (`npm run build`):** PASS (11/11 static routes prerendered including `/music`)
 - **Live Server Route Smoke Check:** PASS (all 9 pages returning HTTP 200)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
@@ -28,16 +28,16 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has c
 - `legacy/overclock_exams.html` — untouched behavioral reference (SHA-256 verified)
 - `src/domain/` — pure types, centralized token-driven themes (`themes.ts` — 18 dark & light themes), music models & provider parsers (`music-types.ts`, `music-providers.ts`), constants, date/timezone engine, stats/telemetry + Today's Overview derivations, achievements, timestamp timer state machine + 24h estimated completion time, exam status/countdown, Zod validation & backup merge
 - `src/storage/` — isolated `localStorage` repository (`oc_*` keys + `oc_music` preferences) + IndexedDB binary stores (`background-db.ts` in `overclock_media_db`, `music-db.ts` in `overclock_music_db` with safe in-memory fallbacks)
-- `src/services/` — Web Audio API procedural sound synthesizer (`audio.ts`), CC0 stereo WAV ambient track synthesizer (`ambient-synth.ts`), singleton HTMLAudioElement controller with smooth Pomodoro ducking (`music-engine.ts`), & quote rotator
-- `src/state/` — Split `OverclockProvider` (`OverclockDataContext`, `TimerStatusContext`, `OverclockTimerContext`) + isolated `MusicProvider` (`MusicContext.tsx`) subscribing only to `alarmPlaying` and `showToast`
-- `src/components/` — F1 tactical UI primitives, memoized telemetry sidebar, global `BackgroundLayer` + lightweight structural `AtmosphericEngine`, `MiniMusicPlayer` + `/music` modular panels, in-place updating theme-aware Chart.js visualizations, memoized `ExamCountdown`, `TimerAudioPopover`, `AudioSettingsPanel`, `BackgroundManager`, and `ThemeSelector`
+- `src/services/` — Web Audio API procedural sound synthesizer (`audio.ts`), CC0 stereo WAV ambient track synthesizer (`ambient-synth.ts`), singleton HTMLAudioElement controller with seek + smooth Pomodoro ducking (`music-engine.ts`), official Spotify iFrame API adapter (`spotify-adapter.ts`), official YouTube IFrame Player API adapter (`youtube-adapter.ts`), & quote rotator
+- `src/state/` — Split `OverclockProvider` (`OverclockDataContext`, `TimerStatusContext`, `OverclockTimerContext`) + isolated `MusicProvider` (`MusicContext.tsx`) with unified capability-aware playback state, queue, repeat/shuffle, lazy IndexedDB Object URL resolution, and Pomodoro alarm ducking
+- `src/components/` — F1 tactical UI primitives, memoized telemetry sidebar, global `BackgroundLayer` + lightweight structural `AtmosphericEngine`, `PersistentEmbedHost` (root-level persistent Spotify & YouTube iframes across navigation), `MiniMusicPlayer` (unified capability-gated floating player), `/music` modular control & personal library panels, in-place updating theme-aware Chart.js visualizations, memoized `ExamCountdown`, `TimerAudioPopover`, `AudioSettingsPanel`, `BackgroundManager`, and `ThemeSelector`
 - `src/app/` — 8 App Router routes (`/`, `/session`, `/telemetry`, `/subjects`, `/dump`, `/calendar`, `/exams`, `/settings`) + `layout.tsx` + `globals.css`
 - `public/` — PWA `manifest.webmanifest`, `icon.svg`, `sw.js`
 
 ## Completed Features
 
 - [x] Today's Overview Homepage (`/`) with daily study time, per-subject breakdown chart & tooltips, completed sessions & Pomodoro cycles, configurable daily goal & progress bar, daily session history, active streak, and upcoming exams
-- [x] OVERCLOCK Music (`/music` + Persistent `MiniMusicPlayer`) with 6 original CC0 ambient tracks, IndexedDB user audio uploads (MP3/OGG/WAV/M4A/AAC/WEBM/FLAC), official Spotify Embed, official YouTube Music Embed + external fallback, Favorites, single-active-source enforcement, independent music volume, autoplay-safe startup restore, and smooth Pomodoro alarm ducking
+- [x] OVERCLOCK Music (`/music` + `PersistentEmbedHost` + Unified `MiniMusicPlayer`) with persistent cross-route playback (Spotify iFrame API, YouTube IFrame Player API, and Local/Ambient Audio), Personal Music Library (multi-file upload, IndexedDB binary storage, queue, seek, shuffle, repeat modes, quota error handling), 6 original CC0 ambient tracks, single-active-source enforcement, independent music volume, autoplay-safe startup restore, and smooth Pomodoro alarm ducking
 - [x] Focus / Pomodoro Timer (`/session`) with Start, Pause, Resume, Reset Phase, Abort Cycle, Presets, Custom Sliders, Autostart, Centered 24h Estimated Completion Time (`[Bell] HH:MM`) with midnight rollover & Bell Quick-Audio Popover, Repeating Alarm Stop Control, Quotes, Global Persistent Wallpapers, and Quick Dump
 - [x] Telemetry (`/telemetry`) with corrected Monday–Sunday "Esta semana", informative Subject Distribution tooltip & legend, 52-week heatmap, 14-day trend, and sessions-by-subject chart (theme-aware & in-place updating)
 - [x] Subjects (`/subjects`) with Create, Edit, Delete, and orphaned-reference handling

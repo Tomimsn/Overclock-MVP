@@ -13,6 +13,8 @@ import {
   buildSavedExternalItem,
   parseSpotifyUrl,
   parseYouTubeMusicUrl,
+  resolveSpotifyUri,
+  resolveYouTubeIds,
 } from '@/domain/music-providers';
 import {
   type AmbientCollectionId,
@@ -21,18 +23,23 @@ import {
   DEFAULT_MUSIC_PREFERENCES,
   type MusicPreferences,
   type MusicSource,
+  type RepeatMode,
   type SavedExternalItem,
+  type UnifiedPlaybackState,
   type UploadedTrackMeta,
   uploadedMetaToAmbientTrack,
 } from '@/domain/music-types';
 import { getOrCreateAmbientBlobUrl } from '@/services/ambient-synth';
 import { ambientAudioEngine, type AmbientEngineSnapshot } from '@/services/music-engine';
+import { spotifyAdapter, type SpotifyAdapterSnapshot } from '@/services/spotify-adapter';
+import { youtubeAdapter, type YouTubeAdapterSnapshot } from '@/services/youtube-adapter';
 import { useOverclockData } from '@/state/OverclockContext';
 import {
   deleteAudioTrackBlob,
   generateCustomAudioId,
   loadAudioTrackBlob,
   loadMusicPreferences,
+  probeAudioDuration,
   saveAudioTrackBlob,
   saveMusicPreferences,
   validateAudioFile,
@@ -50,45 +57,70 @@ export interface MusicContextValue {
   prefs: MusicPreferences;
   allTracks: AmbientTrack[];
   filteredTracks: AmbientTrack[];
+  queueTracks: AmbientTrack[];
   currentTrack: AmbientTrack;
+  /** Unified provider-aware playback state & capabilities for MiniPlayer and /music. */
+  playback: UnifiedPlaybackState;
+  spotifyState: SpotifyAdapterSnapshot;
+  youtubeState: YouTubeAdapterSnapshot;
   isPlaying: boolean;
   isBuffering: boolean;
   isDucked: boolean;
   autoplayBlocked: boolean;
   playbackError: string | null;
   missingBlobTrackIds: Record<string, boolean>;
+  totalUploadedBytes: number;
+  // Dock registration for persistent iframes (prevents iframe reload across navigation)
+  registerEmbedDock: (provider: 'spotify' | 'youtube', el: HTMLElement | null) => void;
+  embedDocks: { spotify: HTMLElement | null; youtube: HTMLElement | null };
   // Source switching (enforces single active source)
   setActiveSource: (source: MusicSource) => void;
-  // Ambient controls
+  // Unified provider-aware controls
+  unifiedTogglePlay: () => Promise<void>;
+  unifiedNext: () => Promise<void>;
+  unifiedPrevious: () => Promise<void>;
+  unifiedSeek: (seconds: number) => void;
+  // Ambient / Personal Library controls
   playAmbient: (trackId?: string) => Promise<void>;
   pauseAmbient: () => void;
   toggleAmbientPlay: () => Promise<void>;
   selectAmbientTrack: (trackId: string, autoPlay?: boolean) => Promise<void>;
   nextTrack: () => Promise<void>;
   prevTrack: () => Promise<void>;
+  seekAmbient: (seconds: number) => void;
   setCollection: (collection: AmbientCollectionId) => void;
   setMusicVolume: (volume: number) => void;
   toggleMusicMute: () => void;
   toggleShuffle: () => void;
+  cycleRepeatMode: () => void;
   updateMusicPrefs: (patch: Partial<MusicPreferences>) => void;
-  // User audio uploads (IndexedDB)
-  uploadAudioTrack: (file: File, customTitle?: string, customArtist?: string) => Promise<MusicActionResult>;
+  // Playback Queue
+  addToQueue: (trackId: string) => void;
+  removeFromQueue: (index: number) => void;
+  moveQueueItem: (fromIndex: number, toIndex: number) => void;
+  clearQueue: () => void;
+  // Personal Library audio uploads (IndexedDB)
+  uploadAudioTrack: (
+    file: File,
+    customTitle?: string,
+    customArtist?: string,
+  ) => Promise<MusicActionResult>;
+  uploadMultipleAudioTracks: (files: File[]) => Promise<{ added: number; errors: string[] }>;
   deleteUploadedTrack: (trackId: string) => Promise<void>;
-  // External providers (Spotify Embed & YouTube Music)
+  // External providers (Spotify Embed & YouTube IFrame API)
   loadSpotifyUrl: (rawUrl: string, customTitle?: string) => MusicActionResult;
   loadYouTubeUrl: (rawUrl: string, customTitle?: string) => MusicActionResult;
   clearExternalActive: (provider: 'spotify' | 'youtube') => void;
   saveFavoriteItem: (item: SavedExternalItem) => void;
   removeFavoriteItem: (id: string) => void;
   activateFavoriteItem: (item: SavedExternalItem) => void;
-  // Ducking preview helper
   previewDucking: () => void;
 }
 
 const MusicContext = createContext<MusicContextValue | null>(null);
 
 export function MusicProvider({ children }: { children: React.ReactNode }) {
-  // Read ONLY alarmPlaying & showToast from OverclockDataContext (zero re-renders on timer ticks!)
+  // Read ONLY alarmPlaying & showToast from OverclockDataContext (zero re-renders on timer ticks)
   const { alarmPlaying, showToast } = useOverclockData();
 
   const [hydrated, setHydrated] = useState(false);
@@ -96,13 +128,24 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [engineSnap, setEngineSnap] = useState<AmbientEngineSnapshot>(() =>
     ambientAudioEngine.getSnapshot(),
   );
+  const [spotifySnap, setSpotifySnap] = useState<SpotifyAdapterSnapshot>(() =>
+    spotifyAdapter.getSnapshot(),
+  );
+  const [youtubeSnap, setYoutubeSnap] = useState<YouTubeAdapterSnapshot>(() =>
+    youtubeAdapter.getSnapshot(),
+  );
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [missingBlobTrackIds, setMissingBlobTrackIds] = useState<Record<string, boolean>>({});
   const [previewingDuck, setPreviewingDuck] = useState(false);
+  const [embedDocks, setEmbedDocks] = useState<{
+    spotify: HTMLElement | null;
+    youtube: HTMLElement | null;
+  }>({ spotify: null, youtube: null });
 
   const prefsRef = useRef(prefs);
-  const uploadedUrlsRef = useRef<Record<string, string>>({});
+  // Holds ONLY the active uploaded track's Object URL to avoid loading entire library into memory
+  const activeUploadUrlRef = useRef<{ id: string; url: string } | null>(null);
   const startupRestoreTriedRef = useRef(false);
   const duckPreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -119,25 +162,63 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // Subscribe to singleton AmbientAudioEngine
+  const revokeActiveUploadUrl = useCallback(() => {
+    if (activeUploadUrlRef.current) {
+      try {
+        URL.revokeObjectURL(activeUploadUrlRef.current.url);
+      } catch {
+        // Ignore
+      }
+      activeUploadUrlRef.current = null;
+    }
+  }, []);
+
+  // Subscribe to all 3 audio/provider engines
   useEffect(() => {
-    const urls = uploadedUrlsRef.current;
-    const unsub = ambientAudioEngine.subscribe(setEngineSnap);
+    const unsubAmbient = ambientAudioEngine.subscribe(setEngineSnap);
+    const unsubSpotify = spotifyAdapter.subscribe(setSpotifySnap);
+    const unsubYouTube = youtubeAdapter.subscribe(setYoutubeSnap);
+
     return () => {
-      unsub();
+      unsubAmbient();
+      unsubSpotify();
+      unsubYouTube();
       if (duckPreviewTimerRef.current) {
         clearTimeout(duckPreviewTimerRef.current);
         duckPreviewTimerRef.current = null;
       }
-      Object.values(urls).forEach((u) => {
-        try {
-          URL.revokeObjectURL(u);
-        } catch {
-          // Ignore
-        }
-      });
+      revokeActiveUploadUrl();
     };
-  }, []);
+  }, [revokeActiveUploadUrl]);
+
+  // Enforce single active source even if user clicks Play directly inside Spotify or YouTube iframes
+  useEffect(() => {
+    if (spotifySnap.isPlaying) {
+      if (ambientAudioEngine.getSnapshot().isPlaying) {
+        ambientAudioEngine.pause();
+      }
+      if (youtubeAdapter.getSnapshot().isPlaying) {
+        youtubeAdapter.pause();
+      }
+      if (prefsRef.current.activeSource !== 'spotify') {
+        persistPrefs((prev) => ({ ...prev, activeSource: 'spotify', enabled: false }));
+      }
+    }
+  }, [spotifySnap.isPlaying, persistPrefs]);
+
+  useEffect(() => {
+    if (youtubeSnap.isPlaying) {
+      if (ambientAudioEngine.getSnapshot().isPlaying) {
+        ambientAudioEngine.pause();
+      }
+      if (spotifyAdapter.getSnapshot().isPlaying) {
+        spotifyAdapter.pause();
+      }
+      if (prefsRef.current.activeSource !== 'youtube') {
+        persistPrefs((prev) => ({ ...prev, activeSource: 'youtube', enabled: false }));
+      }
+    }
+  }, [youtubeSnap.isPlaying, persistPrefs]);
 
   // Hydrate preferences from localStorage once on mount
   useEffect(() => {
@@ -148,6 +229,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       prefsRef.current = loaded;
       ambientAudioEngine.setBaseVolume(loaded.volume);
       ambientAudioEngine.setMuted(loaded.muted);
+      youtubeAdapter.setBaseVolume(loaded.volume);
+      youtubeAdapter.setMuted(loaded.muted);
       setPrefs(loaded);
       setHydrated(true);
     });
@@ -166,82 +249,64 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     return allTracks.filter((t) => t.collection === prefs.selectedCollection);
   }, [allTracks, prefs.selectedCollection]);
 
+  const queueTracks = useMemo<AmbientTrack[]>(() => {
+    const byId = new Map(allTracks.map((t) => [t.id, t]));
+    return prefs.queue
+      .map((id) => byId.get(id))
+      .filter((t): t is AmbientTrack => Boolean(t));
+  }, [allTracks, prefs.queue]);
+
   const currentTrack = useMemo<AmbientTrack>(() => {
     return (
       allTracks.find((t) => t.id === prefs.selectedAmbientTrackId) ?? BUILTIN_AMBIENT_TRACKS[0]
     );
   }, [allTracks, prefs.selectedAmbientTrackId]);
 
-  // Resolve playable Object URL for any track (synthesizes CC0 WAV for built-in, loads IndexedDB blob for uploads)
-  const resolveTrackUrl = useCallback(async (track: AmbientTrack): Promise<string | null> => {
-    if (track.source === 'builtin') {
-      return getOrCreateAmbientBlobUrl(track.synthProfile ?? 'midnight-drift');
-    }
+  const totalUploadedBytes = useMemo(
+    () => prefs.uploadedTracks.reduce((sum, t) => sum + (t.sizeBytes || 0), 0),
+    [prefs.uploadedTracks],
+  );
 
-    const cached = uploadedUrlsRef.current[track.id];
-    if (cached) return cached;
-
-    const blob = await loadAudioTrackBlob(track.id);
-    if (!blob) {
-      setMissingBlobTrackIds((prev) => ({ ...prev, [track.id]: true }));
-      return null;
-    }
-    const url = URL.createObjectURL(blob);
-    uploadedUrlsRef.current[track.id] = url;
-    setMissingBlobTrackIds((prev) => {
-      if (!prev[track.id]) return prev;
-      const copy = { ...prev };
-      delete copy[track.id];
-      return copy;
-    });
-    return url;
-  }, []);
-
-  // Hydrate uploaded track blobs presence check after hydration
-  useEffect(() => {
-    if (!hydrated) return;
-    let cancelled = false;
-    const uploaded = prefs.uploadedTracks;
-
-    const syncUploaded = async () => {
-      const neededIds = new Set(uploaded.map((u) => u.id));
-      for (const existingId of Object.keys(uploadedUrlsRef.current)) {
-        if (!neededIds.has(existingId)) {
-          try {
-            URL.revokeObjectURL(uploadedUrlsRef.current[existingId]);
-          } catch {
-            // Ignore
-          }
-          delete uploadedUrlsRef.current[existingId];
-        }
+  // Resolve playable Object URL on demand for a single track (revoking prior upload URL)
+  const resolveTrackUrl = useCallback(
+    async (track: AmbientTrack): Promise<string | null> => {
+      if (track.source === 'builtin') {
+        return getOrCreateAmbientBlobUrl(track.synthProfile ?? 'midnight-drift');
       }
 
-      const missing: Record<string, boolean> = {};
-      for (const item of uploaded) {
-        if (uploadedUrlsRef.current[item.id]) continue;
-        const blob = await loadAudioTrackBlob(item.id);
-        if (cancelled) return;
-        if (blob) {
-          uploadedUrlsRef.current[item.id] = URL.createObjectURL(blob);
-        } else {
-          missing[item.id] = true;
-        }
+      if (activeUploadUrlRef.current?.id === track.id) {
+        return activeUploadUrlRef.current.url;
       }
-      if (!cancelled) {
-        setMissingBlobTrackIds(missing);
-      }
-    };
 
-    void syncUploaded();
-    return () => {
-      cancelled = true;
-    };
-  }, [hydrated, prefs.uploadedTracks]);
+      const blob = await loadAudioTrackBlob(track.id);
+      if (!blob) {
+        setMissingBlobTrackIds((prev) => ({ ...prev, [track.id]: true }));
+        return null;
+      }
+
+      revokeActiveUploadUrl();
+      const url = URL.createObjectURL(blob);
+      activeUploadUrlRef.current = { id: track.id, url };
+
+      setMissingBlobTrackIds((prev) => {
+        if (!prev[track.id]) return prev;
+        const copy = { ...prev };
+        delete copy[track.id];
+        return copy;
+      });
+      return url;
+    },
+    [revokeActiveUploadUrl],
+  );
 
   const playTrackInternal = useCallback(
     async (track: AmbientTrack, markEnabled = true) => {
       setLocalError(null);
       setAutoplayBlocked(false);
+
+      // Pause external sources so only one source ever plays
+      spotifyAdapter.pause();
+      youtubeAdapter.pause();
 
       const url = await resolveTrackUrl(track);
       if (!url) {
@@ -251,8 +316,13 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Built-in ambient loops seamlessly; uploaded tracks play sequentially if multiple tracks exist
-      const shouldLoop = track.source === 'builtin' || allTracks.length <= 1;
+      // Loop single track if repeatMode === 'one' or built-in with queue empty and repeatMode !== 'off'
+      const shouldLoop =
+        prefsRef.current.repeatMode === 'one' ||
+        (track.source === 'builtin' &&
+          prefsRef.current.queue.length === 0 &&
+          allTracks.length <= 1);
+
       const result = await ambientAudioEngine.play(url, shouldLoop);
 
       if (result.status === 'playing') {
@@ -276,7 +346,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     [allTracks.length, persistPrefs, resolveTrackUrl, showToast],
   );
 
-  // One-time startup playback restore if music was enabled on last visit (respects browser autoplay)
+  // One-time startup playback restore if ambient music was enabled (respects browser autoplay)
   useEffect(() => {
     if (!hydrated || startupRestoreTriedRef.current) return;
     startupRestoreTriedRef.current = true;
@@ -289,57 +359,97 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrated, allTracks, playTrackInternal]);
 
-  // Pomodoro Alarm Ducking — smooth volume reduction during completion alarm, clean restore after.
-  // Never mutates user's persisted `prefs.volume` and never alters Pomodoro alarm volume.
+  // Pomodoro Alarm Ducking for both Ambient & YouTube (never alters saved volume)
   useEffect(() => {
     const shouldDuck = (alarmPlaying || previewingDuck) && prefs.duckOnAlarm;
     ambientAudioEngine.setDucked(shouldDuck, prefs.duckRatio);
+    youtubeAdapter.setDucked(shouldDuck, prefs.duckRatio);
   }, [alarmPlaying, previewingDuck, prefs.duckOnAlarm, prefs.duckRatio]);
 
-  // Advance to next track when an uploaded non-looping track finishes
+  // Next / Previous track resolution with Queue, Shuffle & Repeat support
   const pickNextTrack = useCallback(
-    (direction: 1 | -1): AmbientTrack => {
+    (direction: 1 | -1, consumeQueue = false): AmbientTrack | null => {
+      if (direction === 1 && consumeQueue && prefsRef.current.queue.length > 0) {
+        const nextId = prefsRef.current.queue[0];
+        const queued = allTracks.find((t) => t.id === nextId);
+        if (queued) {
+          persistPrefs((prev) => ({ ...prev, queue: prev.queue.slice(1) }));
+          return queued;
+        }
+      }
+
       const pool = filteredTracks.length > 0 ? filteredTracks : allTracks;
-      if (pool.length <= 1) return pool[0] ?? BUILTIN_AMBIENT_TRACKS[0];
+      if (pool.length === 0) return null;
+      if (pool.length === 1) return pool[0];
 
       const currentIdx = pool.findIndex((t) => t.id === prefsRef.current.selectedAmbientTrackId);
       if (prefsRef.current.shuffle && pool.length > 2) {
         const candidates = pool.filter((_, i) => i !== currentIdx);
         return candidates[Math.floor(Math.random() * candidates.length)];
       }
+
       const baseIdx = currentIdx < 0 ? 0 : currentIdx;
-      const nextIdx = (baseIdx + direction + pool.length) % pool.length;
+      const rawNext = baseIdx + direction;
+      if (prefsRef.current.repeatMode === 'off' && (rawNext >= pool.length || rawNext < 0)) {
+        return null;
+      }
+      const nextIdx = (rawNext + pool.length) % pool.length;
       return pool[nextIdx];
     },
-    [allTracks, filteredTracks],
+    [allTracks, filteredTracks, persistPrefs],
   );
 
   useEffect(() => {
     return ambientAudioEngine.onTrackEnded(() => {
       if (prefsRef.current.activeSource !== 'ambient') return;
-      const next = pickNextTrack(1);
+      if (prefsRef.current.repeatMode === 'one') {
+        const curr =
+          allTracks.find((t) => t.id === prefsRef.current.selectedAmbientTrackId) ??
+          BUILTIN_AMBIENT_TRACKS[0];
+        void playTrackInternal(curr, true);
+        return;
+      }
+      const next = pickNextTrack(1, true);
+      if (!next) {
+        persistPrefs((prev) => ({ ...prev, enabled: false }));
+        return;
+      }
       void playTrackInternal(next, true);
     });
-  }, [pickNextTrack, playTrackInternal]);
+  }, [allTracks, persistPrefs, pickNextTrack, playTrackInternal]);
 
-  // --- PUBLIC ACTIONS ---
+  // --- DOCK REGISTRATION ---
+  const registerEmbedDock = useCallback(
+    (provider: 'spotify' | 'youtube', el: HTMLElement | null) => {
+      setEmbedDocks((prev) => (prev[provider] === el ? prev : { ...prev, [provider]: el }));
+    },
+    [],
+  );
 
-  /** Enforces single active source: pauses ambient whenever switching to Spotify or YouTube. */
+  // --- SOURCE SWITCHING (SINGLE ACTIVE SOURCE) ---
   const setActiveSource = useCallback(
     (source: MusicSource) => {
       if (source !== 'ambient') {
         ambientAudioEngine.pause();
         setAutoplayBlocked(false);
       }
+      if (source !== 'spotify') {
+        spotifyAdapter.pause();
+      }
+      if (source !== 'youtube') {
+        youtubeAdapter.pause();
+      }
       setLocalError(null);
       persistPrefs((prev) => ({
         ...prev,
         activeSource: source,
+        enabled: source === 'ambient' ? prev.enabled : false,
       }));
     },
     [persistPrefs],
   );
 
+  // --- AMBIENT / PERSONAL LIBRARY CONTROLS ---
   const playAmbient = useCallback(
     async (trackId?: string) => {
       const targetId = trackId ?? prefsRef.current.selectedAmbientTrackId;
@@ -374,22 +484,29 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       }));
       if (autoPlay) {
         await playTrackInternal(target, true);
+      } else {
+        spotifyAdapter.pause();
+        youtubeAdapter.pause();
       }
     },
     [allTracks, persistPrefs, playTrackInternal],
   );
 
   const nextTrack = useCallback(async () => {
-    const next = pickNextTrack(1);
+    const next = pickNextTrack(1, true) ?? BUILTIN_AMBIENT_TRACKS[0];
     const shouldPlay = ambientAudioEngine.getSnapshot().isPlaying || prefsRef.current.enabled;
     await selectAmbientTrack(next.id, shouldPlay);
   }, [pickNextTrack, selectAmbientTrack]);
 
   const prevTrack = useCallback(async () => {
-    const prev = pickNextTrack(-1);
+    const prev = pickNextTrack(-1, false) ?? BUILTIN_AMBIENT_TRACKS[0];
     const shouldPlay = ambientAudioEngine.getSnapshot().isPlaying || prefsRef.current.enabled;
     await selectAmbientTrack(prev.id, shouldPlay);
   }, [pickNextTrack, selectAmbientTrack]);
+
+  const seekAmbient = useCallback((seconds: number) => {
+    ambientAudioEngine.seek(seconds);
+  }, []);
 
   const setCollection = useCallback(
     (collection: AmbientCollectionId) => {
@@ -402,13 +519,15 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     (volume: number) => {
       const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.45));
       ambientAudioEngine.setBaseVolume(clamped);
+      youtubeAdapter.setBaseVolume(clamped);
       if (clamped > 0 && prefsRef.current.muted) {
         ambientAudioEngine.setMuted(false);
+        youtubeAdapter.setMuted(false);
       }
       persistPrefs((prev) => ({
         ...prev,
         volume: clamped,
-        muted: clamped <= 0.001 ? true : false,
+        muted: clamped <= 0.001,
       }));
     },
     [persistPrefs],
@@ -417,6 +536,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const toggleMusicMute = useCallback(() => {
     const nextMuted = !prefsRef.current.muted;
     ambientAudioEngine.setMuted(nextMuted);
+    youtubeAdapter.setMuted(nextMuted);
     persistPrefs((prev) => ({ ...prev, muted: nextMuted }));
   }, [persistPrefs]);
 
@@ -424,19 +544,75 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     persistPrefs((prev) => ({ ...prev, shuffle: !prev.shuffle }));
   }, [persistPrefs]);
 
+  const cycleRepeatMode = useCallback(() => {
+    const order: RepeatMode[] = ['all', 'one', 'off'];
+    persistPrefs((prev) => {
+      const next = order[(order.indexOf(prev.repeatMode) + 1) % order.length];
+      return { ...prev, repeatMode: next };
+    });
+  }, [persistPrefs]);
+
   const updateMusicPrefs = useCallback(
     (patch: Partial<MusicPreferences>) => {
       if (patch.volume !== undefined) {
         ambientAudioEngine.setBaseVolume(patch.volume);
+        youtubeAdapter.setBaseVolume(patch.volume);
       }
       if (patch.muted !== undefined) {
         ambientAudioEngine.setMuted(patch.muted);
+        youtubeAdapter.setMuted(patch.muted);
       }
       persistPrefs((prev) => ({ ...prev, ...patch }));
     },
     [persistPrefs],
   );
 
+  // --- QUEUE MANAGEMENT ---
+  const addToQueue = useCallback(
+    (trackId: string) => {
+      persistPrefs((prev) => ({ ...prev, queue: [...prev.queue, trackId] }));
+      const track = allTracks.find((t) => t.id === trackId);
+      if (track) showToast(`En cola: ${track.title}`);
+    },
+    [allTracks, persistPrefs, showToast],
+  );
+
+  const removeFromQueue = useCallback(
+    (index: number) => {
+      persistPrefs((prev) => ({
+        ...prev,
+        queue: prev.queue.filter((_, i) => i !== index),
+      }));
+    },
+    [persistPrefs],
+  );
+
+  const moveQueueItem = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      persistPrefs((prev) => {
+        if (
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= prev.queue.length ||
+          toIndex >= prev.queue.length ||
+          fromIndex === toIndex
+        ) {
+          return prev;
+        }
+        const next = [...prev.queue];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(toIndex, 0, moved);
+        return { ...prev, queue: next };
+      });
+    },
+    [persistPrefs],
+  );
+
+  const clearQueue = useCallback(() => {
+    persistPrefs((prev) => ({ ...prev, queue: [] }));
+  }, [persistPrefs]);
+
+  // --- PERSONAL LIBRARY UPLOADS ---
   const uploadAudioTrack = useCallback(
     async (
       file: File,
@@ -454,17 +630,23 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       const title = customTitle?.trim() || baseTitle || 'Pista local';
       const artist = customArtist?.trim() || 'Audio local';
 
-      await saveAudioTrackBlob(id, file);
-      const objUrl = URL.createObjectURL(file);
-      uploadedUrlsRef.current[id] = objUrl;
+      try {
+        await saveAudioTrackBlob(id, file);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'No se pudo guardar el archivo en IndexedDB.';
+        showToast(`⚠ ${msg}`);
+        return { ok: false, error: msg };
+      }
 
+      const durationSec = await probeAudioDuration(file);
       const meta: UploadedTrackMeta = {
         id,
         title,
         artist,
         mimeType: file.type || 'audio/mpeg',
         sizeBytes: file.size,
-        durationSec: 0,
+        durationSec,
         createdAt: new Date().toISOString(),
       };
 
@@ -479,6 +661,23 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     [persistPrefs, showToast],
   );
 
+  const uploadMultipleAudioTracks = useCallback(
+    async (files: File[]): Promise<{ added: number; errors: string[] }> => {
+      let added = 0;
+      const errors: string[] = [];
+      for (const file of files) {
+        const res = await uploadAudioTrack(file);
+        if (res.ok) {
+          added += 1;
+        } else if (res.error) {
+          errors.push(`${file.name}: ${res.error}`);
+        }
+      }
+      return { added, errors };
+    },
+    [uploadAudioTrack],
+  );
+
   const deleteUploadedTrack = useCallback(
     async (trackId: string): Promise<void> => {
       const wasSelected = prefsRef.current.selectedAmbientTrackId === trackId;
@@ -487,13 +686,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       }
 
       await deleteAudioTrackBlob(trackId);
-      if (uploadedUrlsRef.current[trackId]) {
-        try {
-          URL.revokeObjectURL(uploadedUrlsRef.current[trackId]);
-        } catch {
-          // Ignore
-        }
-        delete uploadedUrlsRef.current[trackId];
+      if (activeUploadUrlRef.current?.id === trackId) {
+        revokeActiveUploadUrl();
       }
 
       setMissingBlobTrackIds((prev) => {
@@ -505,6 +699,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
       persistPrefs((prev) => {
         const nextUploads = prev.uploadedTracks.filter((t) => t.id !== trackId);
+        const nextQueue = prev.queue.filter((qId) => qId !== trackId);
         const nextSelected =
           prev.selectedAmbientTrackId === trackId
             ? BUILTIN_AMBIENT_TRACKS[0].id
@@ -512,6 +707,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         return {
           ...prev,
           uploadedTracks: nextUploads,
+          queue: nextQueue,
           selectedAmbientTrackId: nextSelected,
           enabled: wasSelected ? false : prev.enabled,
         };
@@ -519,11 +715,10 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
       showToast('Pista eliminada.');
     },
-    [persistPrefs, showToast],
+    [persistPrefs, revokeActiveUploadUrl, showToast],
   );
 
   // --- EXTERNAL PROVIDERS ---
-
   const loadSpotifyUrl = useCallback(
     (rawUrl: string, customTitle?: string): MusicActionResult => {
       const parsed = parseSpotifyUrl(rawUrl);
@@ -532,8 +727,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: parsed.error };
       }
 
-      // Single active source: pause native ambient audio
       ambientAudioEngine.pause();
+      youtubeAdapter.pause();
       setAutoplayBlocked(false);
 
       const item = buildSavedExternalItem('spotify', parsed, customTitle);
@@ -558,8 +753,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: parsed.error };
       }
 
-      // Single active source: pause native ambient audio
       ambientAudioEngine.pause();
+      spotifyAdapter.pause();
       setAutoplayBlocked(false);
 
       const item = buildSavedExternalItem('youtube', parsed, customTitle);
@@ -582,6 +777,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
   const clearExternalActive = useCallback(
     (provider: 'spotify' | 'youtube') => {
+      if (provider === 'spotify') spotifyAdapter.destroy();
+      if (provider === 'youtube') youtubeAdapter.destroy();
       persistPrefs((prev) => ({
         ...prev,
         activeSpotify: provider === 'spotify' ? null : prev.activeSpotify,
@@ -623,6 +820,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const activateFavoriteItem = useCallback(
     (item: SavedExternalItem) => {
       ambientAudioEngine.pause();
+      if (item.provider === 'spotify') youtubeAdapter.pause();
+      if (item.provider === 'youtube') spotifyAdapter.pause();
       setAutoplayBlocked(false);
       persistPrefs((prev) => ({
         ...prev,
@@ -646,32 +845,198 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     }, 2500);
   }, [showToast]);
 
+  // --- UNIFIED PROVIDER-AWARE STATE & CONTROLS ---
+  const playback = useMemo<UnifiedPlaybackState>(() => {
+    if (prefs.activeSource === 'spotify') {
+      const active = prefs.activeSpotify;
+      const hasUri = Boolean(active && resolveSpotifyUri(active));
+      return {
+        isPlaying: spotifySnap.isPlaying,
+        isBuffering: spotifySnap.isBuffering,
+        isReady: hasUri && spotifySnap.isReady,
+        currentTimeSec: spotifySnap.currentTimeSec,
+        durationSec: spotifySnap.durationSec,
+        trackTitle: active?.title ?? 'Sin enlace Spotify',
+        trackSubtitle: active ? `Spotify · ${active.kind}` : 'Pega una URL en Música',
+        playlistLength: 0,
+        playlistIndex: 0,
+        error: spotifySnap.error,
+        capabilities: {
+          canPlayPause: hasUri && spotifySnap.isReady,
+          canPrevNext: false,
+          canSeek: hasUri && spotifySnap.isReady && spotifySnap.durationSec > 0,
+          canVolume: false,
+          canShuffle: false,
+          canRepeat: false,
+          prevNextReason: 'Spotify Embed no expone controles Anterior/Siguiente en su API externa.',
+          volumeReason: 'El volumen de Spotify se controla dentro del propio reproductor Spotify.',
+        },
+      };
+    }
+
+    if (prefs.activeSource === 'youtube') {
+      const active = prefs.activeYouTube;
+      const ids = active ? resolveYouTubeIds(active) : {};
+      const isEmbed = Boolean(active?.embeddable && (ids.videoId || ids.listId));
+      const isPlaylist = Boolean(ids.listId || youtubeSnap.isPlaylist);
+      return {
+        isPlaying: youtubeSnap.isPlaying,
+        isBuffering: youtubeSnap.isBuffering,
+        isReady: isEmbed && youtubeSnap.isReady,
+        currentTimeSec: youtubeSnap.currentTimeSec,
+        durationSec: youtubeSnap.durationSec,
+        trackTitle: youtubeSnap.videoTitle || active?.title || 'Sin enlace YouTube',
+        trackSubtitle: active
+          ? active.embeddable
+            ? youtubeSnap.videoAuthor || (isPlaylist ? 'Playlist de YouTube' : 'YouTube Music')
+            : 'Requiere apertura externa'
+          : 'Pega una URL en Música',
+        playlistLength: youtubeSnap.playlistLength,
+        playlistIndex: youtubeSnap.playlistIndex,
+        error: youtubeSnap.error,
+        capabilities: {
+          canPlayPause: isEmbed && youtubeSnap.isReady,
+          canPrevNext: isEmbed && youtubeSnap.isReady && isPlaylist,
+          canSeek: isEmbed && youtubeSnap.isReady && youtubeSnap.durationSec > 0,
+          canVolume: isEmbed && youtubeSnap.isReady,
+          canShuffle: false,
+          canRepeat: false,
+          prevNextReason: isEmbed
+            ? 'Anterior/Siguiente disponible solo en playlists de YouTube.'
+            : 'Este enlace requiere apertura externa en YouTube Music.',
+        },
+      };
+    }
+
+    // Default: OVERCLOCK Ambient & Personal Music Library
+    return {
+      isPlaying: engineSnap.isPlaying,
+      isBuffering: engineSnap.isBuffering,
+      isReady: true,
+      currentTimeSec: engineSnap.currentTimeSec,
+      durationSec: engineSnap.durationSec || currentTrack.durationSec,
+      trackTitle: currentTrack.title,
+      trackSubtitle: currentTrack.artist,
+      playlistLength: allTracks.length,
+      playlistIndex: Math.max(0, allTracks.findIndex((t) => t.id === currentTrack.id)),
+      error: localError ?? engineSnap.error,
+      capabilities: {
+        canPlayPause: true,
+        canPrevNext: true,
+        canSeek: (engineSnap.durationSec || currentTrack.durationSec) > 0,
+        canVolume: true,
+        canShuffle: true,
+        canRepeat: true,
+      },
+    };
+  }, [
+    prefs.activeSource,
+    prefs.activeSpotify,
+    prefs.activeYouTube,
+    spotifySnap,
+    youtubeSnap,
+    engineSnap,
+    currentTrack,
+    allTracks,
+    localError,
+  ]);
+
+  const unifiedTogglePlay = useCallback(async () => {
+    const src = prefsRef.current.activeSource;
+    if (src === 'spotify') {
+      spotifyAdapter.togglePlay();
+      return;
+    }
+    if (src === 'youtube') {
+      youtubeAdapter.togglePlay();
+      return;
+    }
+    if (autoplayBlocked) {
+      await playAmbient();
+    } else {
+      await toggleAmbientPlay();
+    }
+  }, [autoplayBlocked, playAmbient, toggleAmbientPlay]);
+
+  const unifiedNext = useCallback(async () => {
+    const src = prefsRef.current.activeSource;
+    if (src === 'youtube') {
+      youtubeAdapter.next();
+      return;
+    }
+    if (src === 'ambient') {
+      await nextTrack();
+    }
+  }, [nextTrack]);
+
+  const unifiedPrevious = useCallback(async () => {
+    const src = prefsRef.current.activeSource;
+    if (src === 'youtube') {
+      youtubeAdapter.previous();
+      return;
+    }
+    if (src === 'ambient') {
+      await prevTrack();
+    }
+  }, [prevTrack]);
+
+  const unifiedSeek = useCallback((seconds: number) => {
+    const src = prefsRef.current.activeSource;
+    if (src === 'spotify') {
+      spotifyAdapter.seek(seconds);
+      return;
+    }
+    if (src === 'youtube') {
+      youtubeAdapter.seek(seconds);
+      return;
+    }
+    ambientAudioEngine.seek(seconds);
+  }, []);
+
   const value = useMemo<MusicContextValue>(
     () => ({
       hydrated,
       prefs,
       allTracks,
       filteredTracks,
+      queueTracks,
       currentTrack,
-      isPlaying: engineSnap.isPlaying,
-      isBuffering: engineSnap.isBuffering,
+      playback,
+      spotifyState: spotifySnap,
+      youtubeState: youtubeSnap,
+      isPlaying: playback.isPlaying,
+      isBuffering: playback.isBuffering,
       isDucked: engineSnap.isDucked,
       autoplayBlocked,
-      playbackError: localError ?? engineSnap.error,
+      playbackError: playback.error,
       missingBlobTrackIds,
+      totalUploadedBytes,
+      registerEmbedDock,
+      embedDocks,
       setActiveSource,
+      unifiedTogglePlay,
+      unifiedNext,
+      unifiedPrevious,
+      unifiedSeek,
       playAmbient,
       pauseAmbient,
       toggleAmbientPlay,
       selectAmbientTrack,
       nextTrack,
       prevTrack,
+      seekAmbient,
       setCollection,
       setMusicVolume,
       toggleMusicMute,
       toggleShuffle,
+      cycleRepeatMode,
       updateMusicPrefs,
+      addToQueue,
+      removeFromQueue,
+      moveQueueItem,
+      clearQueue,
       uploadAudioTrack,
+      uploadMultipleAudioTracks,
       deleteUploadedTrack,
       loadSpotifyUrl,
       loadYouTubeUrl,
@@ -686,24 +1051,41 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       prefs,
       allTracks,
       filteredTracks,
+      queueTracks,
       currentTrack,
-      engineSnap,
+      playback,
+      spotifySnap,
+      youtubeSnap,
+      engineSnap.isDucked,
       autoplayBlocked,
-      localError,
       missingBlobTrackIds,
+      totalUploadedBytes,
+      registerEmbedDock,
+      embedDocks,
       setActiveSource,
+      unifiedTogglePlay,
+      unifiedNext,
+      unifiedPrevious,
+      unifiedSeek,
       playAmbient,
       pauseAmbient,
       toggleAmbientPlay,
       selectAmbientTrack,
       nextTrack,
       prevTrack,
+      seekAmbient,
       setCollection,
       setMusicVolume,
       toggleMusicMute,
       toggleShuffle,
+      cycleRepeatMode,
       updateMusicPrefs,
+      addToQueue,
+      removeFromQueue,
+      moveQueueItem,
+      clearQueue,
       uploadAudioTrack,
+      uploadMultipleAudioTracks,
       deleteUploadedTrack,
       loadSpotifyUrl,
       loadYouTubeUrl,

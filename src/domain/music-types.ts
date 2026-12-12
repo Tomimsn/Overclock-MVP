@@ -6,6 +6,33 @@ import { z } from 'zod';
 
 export type MusicSource = 'ambient' | 'spotify' | 'youtube';
 
+export type RepeatMode = 'off' | 'all' | 'one';
+
+export interface ProviderCapabilities {
+  canPlayPause: boolean;
+  canPrevNext: boolean;
+  canSeek: boolean;
+  canVolume: boolean;
+  canShuffle: boolean;
+  canRepeat: boolean;
+  prevNextReason?: string;
+  volumeReason?: string;
+}
+
+export interface UnifiedPlaybackState {
+  isPlaying: boolean;
+  isBuffering: boolean;
+  isReady: boolean;
+  currentTimeSec: number;
+  durationSec: number;
+  trackTitle: string;
+  trackSubtitle: string;
+  playlistLength: number;
+  playlistIndex: number;
+  error: string | null;
+  capabilities: ProviderCapabilities;
+}
+
 export type AmbientCollectionId = 'all' | 'focus' | 'lofi' | 'night' | 'uploads';
 
 export type AmbientSynthProfile =
@@ -57,6 +84,12 @@ export interface SavedExternalItem {
   embedUrl: string | null;
   embeddable: boolean;
   kind: string;
+  /** Official Spotify URI (e.g. `spotify:playlist:37i9dQZF1DX8Uebhn9wzrS`). */
+  spotifyUri?: string;
+  /** Official YouTube 11-char video ID when present. */
+  youtubeVideoId?: string;
+  /** Official YouTube embeddable playlist ID (`PL...`, `OLAK5uy_...`) when present. */
+  youtubeListId?: string;
   fallbackReason?: string;
   createdAt: string;
 }
@@ -66,16 +99,20 @@ export interface MusicPreferences {
   enabled: boolean;
   /** Currently selected source ('ambient' | 'spotify' | 'youtube'). */
   activeSource: MusicSource;
-  /** Currently selected ambient track ID. */
+  /** Currently selected ambient/personal track ID. */
   selectedAmbientTrackId: string;
   /** Selected ambient collection filter. */
   selectedCollection: AmbientCollectionId;
   /** Independent music volume (0..1). Never affects Pomodoro alarms. */
   volume: number;
-  /** Whether ambient music is muted. */
+  /** Whether music is muted. */
   muted: boolean;
-  /** Shuffle playback order for ambient tracks. */
+  /** Shuffle playback order for local/ambient tracks. */
   shuffle: boolean;
+  /** Repeat mode for local/ambient tracks ('off' | 'all' | 'one'). */
+  repeatMode: RepeatMode;
+  /** Ordered playback queue of track IDs (personal library & ambient tracks). */
+  queue: string[];
   /** Automatically reduce music volume during Pomodoro completion alarms. */
   duckOnAlarm: boolean;
   /** Target ducking volume multiplier (0.1..0.5, default 0.2 = 20% of music volume). */
@@ -177,6 +214,8 @@ export const DEFAULT_MUSIC_PREFERENCES: MusicPreferences = {
   volume: 0.45,
   muted: false,
   shuffle: false,
+  repeatMode: 'all',
+  queue: [],
   duckOnAlarm: true,
   duckRatio: 0.2,
   showMiniPlayer: true,
@@ -225,6 +264,9 @@ export const savedExternalItemSchema = z.object({
   embedUrl: safeExternalUrlSchema.nullable(),
   embeddable: z.boolean(),
   kind: z.string().max(40).catch('link'),
+  spotifyUri: z.string().max(120).optional(),
+  youtubeVideoId: z.string().max(32).optional(),
+  youtubeListId: z.string().max(120).optional(),
   fallbackReason: z.string().max(300).optional(),
   createdAt: z.string().catch(() => new Date().toISOString()),
 });
@@ -248,6 +290,8 @@ const musicPrefsRawSchema = z
     volume: z.number().finite().min(0).max(1).optional(),
     muted: z.boolean().optional(),
     shuffle: z.boolean().optional(),
+    repeatMode: z.enum(['off', 'all', 'one']).optional(),
+    queue: z.array(z.string()).optional(),
     duckOnAlarm: z.boolean().optional(),
     duckRatio: z.number().finite().min(0.05).max(0.6).optional(),
     showMiniPlayer: z.boolean().optional(),
@@ -299,6 +343,10 @@ export function normalizeMusicPreferences(raw: unknown): MusicPreferences {
   const parsedSpotify = savedExternalItemSchema.safeParse(input.activeSpotify);
   const parsedYouTube = savedExternalItemSchema.safeParse(input.activeYouTube);
 
+  const queue = Array.isArray(input.queue)
+    ? input.queue.filter((id): id is string => typeof id === 'string' && validTrackIds.has(id))
+    : [];
+
   return {
     enabled: input.enabled ?? DEFAULT_MUSIC_PREFERENCES.enabled,
     activeSource: input.activeSource ?? DEFAULT_MUSIC_PREFERENCES.activeSource,
@@ -307,6 +355,8 @@ export function normalizeMusicPreferences(raw: unknown): MusicPreferences {
     volume: input.volume ?? DEFAULT_MUSIC_PREFERENCES.volume,
     muted: input.muted ?? DEFAULT_MUSIC_PREFERENCES.muted,
     shuffle: input.shuffle ?? DEFAULT_MUSIC_PREFERENCES.shuffle,
+    repeatMode: input.repeatMode ?? DEFAULT_MUSIC_PREFERENCES.repeatMode,
+    queue,
     duckOnAlarm: input.duckOnAlarm ?? DEFAULT_MUSIC_PREFERENCES.duckOnAlarm,
     duckRatio: input.duckRatio ?? DEFAULT_MUSIC_PREFERENCES.duckRatio,
     showMiniPlayer: input.showMiniPlayer ?? DEFAULT_MUSIC_PREFERENCES.showMiniPlayer,

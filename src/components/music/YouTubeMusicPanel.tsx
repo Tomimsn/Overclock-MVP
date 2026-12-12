@@ -1,25 +1,57 @@
 'use client';
 
-import React, { useState } from 'react';
-import { AlertTriangle, BookmarkPlus, ExternalLink, Info, Link2, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookmarkPlus,
+  ExternalLink,
+  Info,
+  Link2,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Trash2,
+} from 'lucide-react';
 import { Panel, Tag } from '@/components/ui/Primitives';
+import { resolveYouTubeIds } from '@/domain/music-providers';
+import { youtubeAdapter } from '@/services/youtube-adapter';
 import { useMusic } from '@/state/MusicContext';
 
 /**
- * Official YouTube Music Integration.
- * - Embeds via `https://www.youtube-nocookie.com/embed/...` ONLY for reliably
- *   embeddable video IDs and public playlists (`PL...`, `OLAK5uy_...`).
- * - Provides an honest external fallback for unsupported URLs (personalized radio
- *   mixes `RD*`, Liked Music `LM`, library/channel pages).
+ * Official YouTube Music Control Panel.
+ * Docks the application-level persistent YouTube IFrame Player API instance
+ * so playback continues uninterrupted when navigating away from `/music`.
  */
 export function YouTubeMusicPanel() {
-  const { prefs, loadYouTubeUrl, saveFavoriteItem, clearExternalActive } = useMusic();
+  const {
+    prefs,
+    youtubeState,
+    registerEmbedDock,
+    loadYouTubeUrl,
+    saveFavoriteItem,
+    clearExternalActive,
+  } = useMusic();
 
   const [urlInput, setUrlInput] = useState('');
   const [titleInput, setTitleInput] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
 
   const active = prefs.activeYouTube;
+  const ids = active?.embeddable ? resolveYouTubeIds(active) : {};
+  const isEmbed = Boolean(active?.embeddable && (ids.videoId || ids.listId));
+
+  useEffect(() => {
+    if (!isEmbed) {
+      registerEmbedDock('youtube', null);
+      return;
+    }
+    registerEmbedDock('youtube', dockRef.current);
+    return () => {
+      registerEmbedDock('youtube', null);
+    };
+  }, [isEmbed, registerEmbedDock]);
 
   const handleLoad = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +69,7 @@ export function YouTubeMusicPanel() {
     <div className="space-y-4">
       <Panel
         title="YOUTUBE MUSIC — INTEGRACIÓN OFICIAL"
-        action={<Tag variant="red">YOUTUBE EMBED / EXTERNO</Tag>}
+        action={<Tag variant="red">PERSISTENT YOUTUBE API</Tag>}
       >
         <form onSubmit={handleLoad} className="space-y-2.5">
           <div className="oc-label flex items-center gap-1.5">
@@ -77,20 +109,61 @@ export function YouTubeMusicPanel() {
           )}
         </form>
 
-        {/* Active YouTube Music Embed OR Honest External Fallback */}
+        {/* Active YouTube Embed Dock OR Honest External Fallback */}
         <div className="mt-4">
           {active ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-hud text-[15px] font-bold text-[var(--text)] truncate">
-                    {active.title}
+                    {youtubeState.videoTitle || active.title}
                   </div>
                   <div className="font-mono-oc text-[10px] text-[var(--text3)] uppercase">
-                    YouTube Music · {active.embeddable ? active.kind : 'solo apertura externa'}
+                    YouTube Music ·{' '}
+                    {active.embeddable
+                      ? youtubeState.isPlaylist
+                        ? 'Playlist embebida'
+                        : active.kind
+                      : 'solo apertura externa'}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {isEmbed && (
+                    <>
+                      {youtubeState.isPlaylist && (
+                        <button
+                          type="button"
+                          disabled={!youtubeState.isReady}
+                          onClick={() => youtubeAdapter.previous()}
+                          aria-label="Video anterior de la playlist"
+                          className="oc-btn oc-btn-ghost !py-1 !px-2 !min-h-[30px] !text-[10px] disabled:opacity-40"
+                        >
+                          <SkipBack size={12} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!youtubeState.isReady}
+                        onClick={() => youtubeAdapter.togglePlay()}
+                        className="oc-btn oc-btn-primary !py-1 !px-2.5 !min-h-[30px] !text-[10px] disabled:opacity-40"
+                      >
+                        {youtubeState.isPlaying ? <Pause size={12} /> : <Play size={12} />}
+                        {youtubeState.isPlaying ? 'PAUSAR' : 'REPRODUCIR'}
+                      </button>
+                      {youtubeState.isPlaylist && (
+                        <button
+                          type="button"
+                          disabled={!youtubeState.isReady}
+                          onClick={() => youtubeAdapter.next()}
+                          aria-label="Siguiente video de la playlist"
+                          className="oc-btn oc-btn-ghost !py-1 !px-2 !min-h-[30px] !text-[10px] disabled:opacity-40"
+                        >
+                          <SkipForward size={12} />
+                        </button>
+                      )}
+                    </>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => saveFavoriteItem(active)}
@@ -119,17 +192,23 @@ export function YouTubeMusicPanel() {
                 </div>
               </div>
 
-              {active.embeddable && active.embedUrl ? (
-                <div className="w-full aspect-video max-h-[380px] rounded-[6px] overflow-hidden border border-[var(--border2)] bg-black">
-                  <iframe
-                    title={`YouTube Music Embed: ${active.title}`}
-                    src={active.embedUrl}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    loading="lazy"
-                    data-testid="youtube-embed-iframe"
-                    className="w-full h-full border-0"
-                  />
+              {youtubeState.error && (
+                <div
+                  role="alert"
+                  className="rounded-[3px] border border-[rgba(239,68,68,0.35)] bg-[var(--red-glow)] px-3 py-2 font-mono-oc text-[11px] text-[var(--red)] flex items-center gap-2"
+                >
+                  <AlertTriangle size={14} className="shrink-0" />
+                  <span>{youtubeState.error}</span>
+                </div>
+              )}
+
+              {isEmbed ? (
+                <div
+                  ref={dockRef}
+                  data-testid="youtube-embed-dock"
+                  className="w-full aspect-video max-h-[380px] rounded-[6px] border border-[var(--border2)] bg-black flex items-center justify-center font-mono-oc text-[11px] text-[var(--text3)]"
+                >
+                  {!youtubeState.isReady && !youtubeState.error && 'Conectando con YouTube Player API...'}
                 </div>
               ) : (
                 <div
@@ -177,8 +256,7 @@ export function YouTubeMusicPanel() {
               </p>
               <p className="font-mono-oc text-[11px] text-[var(--text3)] mt-1 max-w-[460px] mx-auto">
                 Compatible con pistas (<code>watch?v=...</code>, <code>youtu.be/...</code>) y
-                playlists públicas (<code>list=PL...</code>). Las mezclas automáticas (
-                <code>RD*</code>) o listas privadas se abren de forma segura en YouTube Music.
+                playlists públicas (<code>list=PL...</code>). Seguirá sonando al navegar por la app.
               </p>
             </div>
           )}
@@ -189,8 +267,9 @@ export function YouTubeMusicPanel() {
           <Info size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
           <span>
             Algunos sellos discográficos desactivan la inserción de canciones individuales en
-            reproductores externos. Si ves un aviso de reproducción restringida dentro del iframe,
-            usa el botón <strong>ABRIR EN YT MUSIC</strong>.
+            reproductores externos. Si aparece un error de inserción, usa{' '}
+            <strong>ABRIR EN YT MUSIC</strong>. Los botones Anterior/Siguiente se habilitan
+            únicamente en playlists públicas compatibles.
           </span>
         </div>
       </Panel>

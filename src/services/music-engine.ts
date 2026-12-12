@@ -13,6 +13,8 @@ export interface AmbientEngineSnapshot {
   isBuffering: boolean;
   isDucked: boolean;
   effectiveVolume: number;
+  currentTimeSec: number;
+  durationSec: number;
   error: string | null;
 }
 
@@ -38,6 +40,8 @@ class AmbientAudioEngine {
   private duckRatio = 0.2;
   private isPlaying = false;
   private isBuffering = false;
+  private currentTimeSec = 0;
+  private durationSec = 0;
   private error: string | null = null;
 
   private rampTimer: ReturnType<typeof setInterval> | null = null;
@@ -64,7 +68,28 @@ class AmbientAudioEngine {
 
   private onCanPlay = () => {
     this.isBuffering = false;
+    if (this.audio && Number.isFinite(this.audio.duration)) {
+      this.durationSec = this.audio.duration;
+    }
     this.emit();
+  };
+
+  private onLoadedMetadata = () => {
+    if (this.audio && Number.isFinite(this.audio.duration)) {
+      this.durationSec = this.audio.duration;
+      this.emit();
+    }
+  };
+
+  private onTimeUpdate = () => {
+    if (!this.audio) return;
+    const ct = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
+    const dur = Number.isFinite(this.audio.duration) ? this.audio.duration : this.durationSec;
+    if (Math.abs(ct - this.currentTimeSec) >= 0.4 || dur !== this.durationSec) {
+      this.currentTimeSec = ct;
+      this.durationSec = dur;
+      this.emit();
+    }
   };
 
   private onEnded = () => {
@@ -94,6 +119,8 @@ class AmbientAudioEngine {
       el.addEventListener('pause', this.onPause);
       el.addEventListener('waiting', this.onWaiting);
       el.addEventListener('canplay', this.onCanPlay);
+      el.addEventListener('loadedmetadata', this.onLoadedMetadata);
+      el.addEventListener('timeupdate', this.onTimeUpdate);
       el.addEventListener('ended', this.onEnded);
       el.addEventListener('error', this.onError);
       this.audio = el;
@@ -175,6 +202,8 @@ class AmbientAudioEngine {
       isBuffering: this.isBuffering,
       isDucked: this.ducked,
       effectiveVolume: this.audio ? this.audio.volume : this.computeTargetVolume(),
+      currentTimeSec: this.currentTimeSec,
+      durationSec: this.durationSec,
       error: this.error,
     };
   }
@@ -194,6 +223,8 @@ class AmbientAudioEngine {
     el.loop = loop;
     if (this.currentSrc !== src) {
       this.currentSrc = src;
+      this.currentTimeSec = 0;
+      this.durationSec = 0;
       el.src = src;
       try {
         el.load();
@@ -256,6 +287,19 @@ class AmbientAudioEngine {
     this.emit();
   }
 
+  seek(seconds: number): void {
+    if (!this.audio) return;
+    const maxDur = Number.isFinite(this.audio.duration) ? this.audio.duration : this.durationSec;
+    const clamped = Math.max(0, maxDur > 0 ? Math.min(maxDur, seconds) : seconds);
+    try {
+      this.audio.currentTime = clamped;
+      this.currentTimeSec = clamped;
+      this.emit();
+    } catch {
+      // Ignore seek errors on unbuffered streams
+    }
+  }
+
   /** Updates user's independent music volume WITHOUT affecting Pomodoro alarms or ducking state. */
   setBaseVolume(volume: number): void {
     this.baseVolume = clamp01(volume);
@@ -304,6 +348,8 @@ class AmbientAudioEngine {
       this.audio.removeEventListener('pause', this.onPause);
       this.audio.removeEventListener('waiting', this.onWaiting);
       this.audio.removeEventListener('canplay', this.onCanPlay);
+      this.audio.removeEventListener('loadedmetadata', this.onLoadedMetadata);
+      this.audio.removeEventListener('timeupdate', this.onTimeUpdate);
       this.audio.removeEventListener('ended', this.onEnded);
       this.audio.removeEventListener('error', this.onError);
       this.audio.src = '';
@@ -312,6 +358,8 @@ class AmbientAudioEngine {
     this.currentSrc = null;
     this.isPlaying = false;
     this.isBuffering = false;
+    this.currentTimeSec = 0;
+    this.durationSec = 0;
     this.ducked = false;
     this.error = null;
   }

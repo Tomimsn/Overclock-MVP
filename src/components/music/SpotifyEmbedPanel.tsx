@@ -1,26 +1,55 @@
 'use client';
 
-import React, { useState } from 'react';
-import { AlertTriangle, BookmarkPlus, ExternalLink, Info, Link2, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookmarkPlus,
+  ExternalLink,
+  Info,
+  Link2,
+  Pause,
+  Play,
+  Trash2,
+} from 'lucide-react';
 import { Panel, Tag } from '@/components/ui/Primitives';
-import { resolveTheme } from '@/domain/constants';
+import { resolveSpotifyUri } from '@/domain/music-providers';
+import { spotifyAdapter } from '@/services/spotify-adapter';
 import { useMusic } from '@/state/MusicContext';
-import { useOverclockData } from '@/state/OverclockContext';
 
 /**
- * Official Spotify Embed Integration.
- * Uses only official `https://open.spotify.com/embed/{track|album|playlist}/{id}` iframes.
+ * Official Spotify Embed Control Panel.
+ * Docks the application-level persistent Spotify iframe into this panel's measured
+ * placeholder without ever recreating or reloading the iframe on navigation.
  */
 export function SpotifyEmbedPanel() {
-  const { data } = useOverclockData();
-  const { prefs, loadSpotifyUrl, saveFavoriteItem, clearExternalActive } = useMusic();
+  const {
+    prefs,
+    spotifyState,
+    registerEmbedDock,
+    loadSpotifyUrl,
+    saveFavoriteItem,
+    clearExternalActive,
+  } = useMusic();
 
   const [urlInput, setUrlInput] = useState('');
   const [titleInput, setTitleInput] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const dockRef = useRef<HTMLDivElement | null>(null);
 
-  const themeScheme = resolveTheme(data.settings.theme).scheme;
   const active = prefs.activeSpotify;
+  const hasUri = Boolean(active && resolveSpotifyUri(active));
+  const embedHeight = active?.kind === 'track' ? 152 : 352;
+
+  useEffect(() => {
+    if (!hasUri) {
+      registerEmbedDock('spotify', null);
+      return;
+    }
+    registerEmbedDock('spotify', dockRef.current);
+    return () => {
+      registerEmbedDock('spotify', null);
+    };
+  }, [hasUri, registerEmbedDock]);
 
   const handleLoad = (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,16 +63,11 @@ export function SpotifyEmbedPanel() {
     setTitleInput('');
   };
 
-  const embedSrc = active?.embedUrl
-    ? `${active.embedUrl}&theme=${themeScheme === 'light' ? '1' : '0'}`
-    : null;
-  const iframeHeight = active?.kind === 'track' ? 152 : 352;
-
   return (
     <div className="space-y-4">
       <Panel
         title="SPOTIFY — REPRODUCTOR EMBEBIDO OFICIAL"
-        action={<Tag variant="green">OFFICIAL EMBED</Tag>}
+        action={<Tag variant="green">PERSISTENT IFRAME API</Tag>}
       >
         <form onSubmit={handleLoad} className="space-y-2.5">
           <div className="oc-label flex items-center gap-1.5">
@@ -83,9 +107,9 @@ export function SpotifyEmbedPanel() {
           )}
         </form>
 
-        {/* Active Official Spotify Embed */}
+        {/* Active Persistent Spotify Embed Dock */}
         <div className="mt-4">
-          {active && embedSrc ? (
+          {active && hasUri ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -93,10 +117,24 @@ export function SpotifyEmbedPanel() {
                     {active.title}
                   </div>
                   <div className="font-mono-oc text-[10px] text-[var(--text3)] uppercase">
-                    Spotify · {active.kind}
+                    Spotify · {active.kind} ·{' '}
+                    {spotifyState.isPlaying
+                      ? 'Reproduciendo en segundo plano'
+                      : spotifyState.isReady
+                        ? 'Listo'
+                        : 'Cargando API...'}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!spotifyState.isReady}
+                    onClick={() => spotifyAdapter.togglePlay()}
+                    className="oc-btn oc-btn-primary !py-1 !px-2.5 !min-h-[30px] !text-[10px] disabled:opacity-40"
+                  >
+                    {spotifyState.isPlaying ? <Pause size={12} /> : <Play size={12} />}
+                    {spotifyState.isPlaying ? 'PAUSAR' : 'REPRODUCIR'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => saveFavoriteItem(active)}
@@ -125,17 +163,24 @@ export function SpotifyEmbedPanel() {
                 </div>
               </div>
 
-              <div className="w-full rounded-[6px] overflow-hidden border border-[var(--border2)] bg-[var(--bg3)]">
-                <iframe
-                  title={`Spotify Embed: ${active.title}`}
-                  src={embedSrc}
-                  width="100%"
-                  height={iframeHeight}
-                  allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                  loading="lazy"
-                  data-testid="spotify-embed-iframe"
-                  className="block w-full border-0"
-                />
+              {spotifyState.error && (
+                <div
+                  role="alert"
+                  className="rounded-[3px] border border-[rgba(239,68,68,0.35)] bg-[var(--red-glow)] px-3 py-2 font-mono-oc text-[11px] text-[var(--red)] flex items-center gap-2"
+                >
+                  <AlertTriangle size={14} className="shrink-0" />
+                  <span>{spotifyState.error}</span>
+                </div>
+              )}
+
+              {/* Dock placeholder aligned cleanly with PersistentEmbedHost */}
+              <div
+                ref={dockRef}
+                data-testid="spotify-embed-dock"
+                style={{ height: embedHeight }}
+                className="w-full rounded-[6px] border border-[var(--border2)] bg-[var(--bg3)] flex items-center justify-center font-mono-oc text-[11px] text-[var(--text3)]"
+              >
+                {!spotifyState.isReady && !spotifyState.error && 'Conectando con Spotify Embed...'}
               </div>
             </div>
           ) : (
@@ -145,7 +190,7 @@ export function SpotifyEmbedPanel() {
               </p>
               <p className="font-mono-oc text-[11px] text-[var(--text3)] mt-1 max-w-[440px] mx-auto">
                 Pega una URL oficial de canción, álbum o playlist de Spotify (o un URI{' '}
-                <code>spotify:playlist:...</code>) para cargar el reproductor integrado.
+                <code>spotify:playlist:...</code>). Seguirá sonando al navegar por toda la app.
               </p>
             </div>
           )}
@@ -155,9 +200,9 @@ export function SpotifyEmbedPanel() {
         <div className="mt-4 rounded-[3px] border border-[var(--border)] bg-[var(--bg3)] p-3 flex items-start gap-2 font-mono-oc text-[10px] text-[var(--text3)] leading-relaxed">
           <Info size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
           <span>
-            Spotify Embed reproduce pistas completas si tienes sesión iniciada en Spotify en este
-            navegador (o vistas previas de 30s sin sesión). Por aislamiento de iframe, el control de
-            volumen y play/pausa se gestiona dentro del propio reproductor de Spotify.
+            La API oficial de Spotify Embed permite reproducir, pausar y seguir la reproducción
+            entre páginas. No expone botones externos de pista anterior/siguiente ni control externo
+            de volumen; esos controles están dentro del reproductor de Spotify.
           </span>
         </div>
       </Panel>

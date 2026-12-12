@@ -1,0 +1,172 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { resolveSpotifyUri, resolveYouTubeIds } from '@/domain/music-providers';
+import { spotifyAdapter } from '@/services/spotify-adapter';
+import { youtubeAdapter } from '@/services/youtube-adapter';
+import { useMusic } from '@/state/MusicContext';
+
+interface DockRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+function useDockRect(dockEl: HTMLElement | null): DockRect | null {
+  const [rect, setRect] = useState<DockRect | null>(null);
+
+  useEffect(() => {
+    if (!dockEl) {
+      queueMicrotask(() => setRect(null));
+      return;
+    }
+
+    const measure = () => {
+      const r = dockEl.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) {
+        setRect(null);
+        return;
+      }
+      setRect({
+        top: Math.round(r.top),
+        left: Math.round(r.left),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      });
+    };
+
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(dockEl);
+    window.addEventListener('resize', measure, { passive: true });
+    window.addEventListener('scroll', measure, { passive: true });
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure);
+    };
+  }, [dockEl]);
+
+  return rect;
+}
+
+/**
+ * Application-Level Persistent Embed Host mounted in AppShell.
+ *
+ * Keeps Spotify & YouTube official iframe instances mounted at root layout level
+ * across route navigation so playback NEVER stops or reloads when leaving `/music`.
+ * When `/music` opens a provider panel, the live iframe visually aligns directly over
+ * the panel's registered dock placeholder without moving or recreating the DOM node.
+ */
+export const PersistentEmbedHost = React.memo(function PersistentEmbedHost() {
+  const { hydrated, prefs, embedDocks } = useMusic();
+  const spotifyHostRef = useRef<HTMLDivElement | null>(null);
+  const youtubeHostRef = useRef<HTMLDivElement | null>(null);
+
+  const spotifyItem = hydrated ? prefs.activeSpotify : null;
+  const youtubeItem = hydrated ? prefs.activeYouTube : null;
+
+  const spotifyUri = spotifyItem ? resolveSpotifyUri(spotifyItem) : null;
+  const spotifyHeight = spotifyItem?.kind === 'track' ? 152 : 352;
+  const ytIds = youtubeItem?.embeddable ? resolveYouTubeIds(youtubeItem) : {};
+  const hasYouTubeEmbed = Boolean(ytIds.videoId || ytIds.listId);
+
+  const spotifyRect = useDockRect(embedDocks.spotify);
+  const youtubeRect = useDockRect(embedDocks.youtube);
+
+  // Mount / update persistent Spotify controller
+  useEffect(() => {
+    const el = spotifyHostRef.current;
+    if (!el || !spotifyUri) {
+      spotifyAdapter.destroy();
+      return;
+    }
+    void spotifyAdapter.mountOrUpdate(el, spotifyUri, spotifyHeight);
+  }, [spotifyUri, spotifyHeight]);
+
+  // Mount / update persistent YouTube IFrame API controller
+  useEffect(() => {
+    const el = youtubeHostRef.current;
+    if (!el || !hasYouTubeEmbed) {
+      youtubeAdapter.destroy();
+      return;
+    }
+    void youtubeAdapter.mountOrUpdate(el, {
+      videoId: ytIds.videoId,
+      listId: ytIds.listId,
+    });
+  }, [hasYouTubeEmbed, ytIds.videoId, ytIds.listId]);
+
+  // Clean up on root app unmount only
+  useEffect(() => {
+    return () => {
+      spotifyAdapter.destroy();
+      youtubeAdapter.destroy();
+    };
+  }, []);
+
+  const showSpotify = Boolean(spotifyUri && spotifyRect);
+  const showYouTube = Boolean(hasYouTubeEmbed && youtubeRect);
+
+  return (
+    <div aria-hidden={!showSpotify && !showYouTube} data-testid="persistent-embed-host">
+      {/* Persistent Spotify Embed Slot */}
+      <div
+        ref={spotifyHostRef}
+        data-testid="persistent-spotify-container"
+        style={
+          showSpotify && spotifyRect
+            ? {
+                position: 'fixed',
+                top: spotifyRect.top,
+                left: spotifyRect.left,
+                width: spotifyRect.width,
+                height: spotifyRect.height,
+                zIndex: 30,
+                borderRadius: 6,
+                overflow: 'hidden',
+              }
+            : {
+                position: 'fixed',
+                top: 0,
+                left: -9999,
+                width: 340,
+                height: spotifyHeight,
+                opacity: 0,
+                pointerEvents: 'none',
+              }
+        }
+      />
+
+      {/* Persistent YouTube IFrame API Slot */}
+      <div
+        ref={youtubeHostRef}
+        data-testid="persistent-youtube-container"
+        style={
+          showYouTube && youtubeRect
+            ? {
+                position: 'fixed',
+                top: youtubeRect.top,
+                left: youtubeRect.left,
+                width: youtubeRect.width,
+                height: youtubeRect.height,
+                zIndex: 30,
+                borderRadius: 6,
+                overflow: 'hidden',
+              }
+            : {
+                position: 'fixed',
+                top: 0,
+                left: -9999,
+                width: 340,
+                height: 192,
+                opacity: 0,
+                pointerEvents: 'none',
+              }
+        }
+      />
+    </div>
+  );
+});

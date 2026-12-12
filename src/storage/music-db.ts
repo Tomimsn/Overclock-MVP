@@ -108,8 +108,10 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export async function saveAudioTrackBlob(id: string, blob: Blob): Promise<void> {
-  memoryFallback.set(id, blob);
-  if (!hasIndexedDB()) return;
+  if (!hasIndexedDB()) {
+    memoryFallback.set(id, blob);
+    return;
+  }
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
@@ -119,9 +121,56 @@ export async function saveAudioTrackBlob(id: string, blob: Blob): Promise<void> 
       tx.onerror = () => reject(tx.error ?? new Error('IndexedDB audio write failed'));
     });
     db.close();
-  } catch {
+    memoryFallback.set(id, blob);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'QuotaExceededError') {
+      throw new Error(
+        'Espacio de almacenamiento del navegador agotado. Elimina pistas antiguas para liberar espacio.',
+      );
+    }
     // Keep memory fallback if IndexedDB is blocked in private mode
+    memoryFallback.set(id, blob);
   }
+}
+
+/**
+ * Probes an audio file's duration in seconds using a temporary Object URL
+ * and revokes it immediately afterward (zero memory leak).
+ */
+export function probeAudioDuration(file: Blob, timeoutMs = 4000): Promise<number> {
+  if (
+    typeof window === 'undefined' ||
+    typeof Audio === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
+    return Promise.resolve(0);
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const el = new Audio();
+    let settled = false;
+
+    const cleanup = (dur: number) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      el.onloadedmetadata = null;
+      el.onerror = null;
+      try {
+        el.src = '';
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore
+      }
+      resolve(Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 0);
+    };
+
+    const timer = setTimeout(() => cleanup(0), timeoutMs);
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => cleanup(el.duration);
+    el.onerror = () => cleanup(0);
+    el.src = url;
+  });
 }
 
 export async function loadAudioTrackBlob(id: string): Promise<Blob | null> {
@@ -136,7 +185,6 @@ export async function loadAudioTrackBlob(id: string): Promise<Blob | null> {
       });
       db.close();
       if (blob) {
-        memoryFallback.set(id, blob);
         return blob;
       }
     } catch {

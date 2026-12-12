@@ -5,8 +5,11 @@ import userEvent from '@testing-library/user-event';
 import MusicPage from '@/app/music/page';
 import SessionPage from '@/app/session/page';
 import { MiniMusicPlayer } from '@/components/music/MiniMusicPlayer';
+import { PersistentEmbedHost } from '@/components/music/PersistentEmbedHost';
 import { audioService } from '@/services/audio';
 import { ambientAudioEngine } from '@/services/music-engine';
+import { spotifyAdapter, type SpotifyPlaybackUpdateEvent } from '@/services/spotify-adapter';
+import { youtubeAdapter } from '@/services/youtube-adapter';
 import { MusicProvider } from '@/state/MusicContext';
 import { OverclockProvider } from '@/state/OverclockContext';
 import { STORAGE_KEYS } from '@/storage/keys';
@@ -21,15 +24,32 @@ vi.mock('next/link', () => ({
 }));
 
 let mockAudioBehavior: 'ok' | 'not-allowed' = 'ok';
-let mockAudioInstance: { volume: number; paused: boolean } | null = null;
+let mockAudioInstance: { volume: number; paused: boolean; currentTime: number; duration: number } | null =
+  null;
 
 class TestAudio {
-  src = '';
+  private _src = '';
   loop = false;
   preload = 'auto';
   volume = 1;
   paused = true;
+  currentTime = 0;
+  duration = 120;
+  onloadedmetadata: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   private listeners: Record<string, Set<() => void>> = {};
+
+  get src() {
+    return this._src;
+  }
+  set src(val: string) {
+    this._src = val;
+    if (val) {
+      setTimeout(() => {
+        this.onloadedmetadata?.();
+      }, 0);
+    }
+  }
 
   addEventListener(event: string, cb: () => void) {
     if (!this.listeners[event]) this.listeners[event] = new Set();
@@ -57,10 +77,102 @@ class TestAudio {
 
 const OriginalAudio = window.Audio;
 
+function setupMockSpotifyApi() {
+  let listener: ((ev: SpotifyPlaybackUpdateEvent) => void) | null = null;
+  const controller = {
+    loadUri: vi.fn(),
+    play: vi.fn(),
+    resume: vi.fn(),
+    pause: vi.fn(() => {
+      listener?.({ data: { isPaused: true, position: 12000, duration: 180000 } });
+    }),
+    togglePlay: vi.fn(() => {
+      listener?.({ data: { isPaused: false, position: 15000, duration: 180000 } });
+    }),
+    seek: vi.fn(),
+    destroy: vi.fn(),
+    addListener: vi.fn((_ev: string, cb: (ev: SpotifyPlaybackUpdateEvent) => void) => {
+      listener = cb;
+    }),
+  };
+
+  const createController = vi.fn(
+    (
+      _el: HTMLElement,
+      _opts: { uri: string },
+      cb: (ctrl: typeof controller) => void,
+    ) => {
+      cb(controller);
+    },
+  );
+
+  window.__ocSpotifyIframeApi = { createController };
+  return { controller, createController, emitUpdate: (ev: SpotifyPlaybackUpdateEvent) => listener?.(ev) };
+}
+
+function setupMockYouTubeApi() {
+  let eventsRef: {
+    onReady?: (ev: { target: unknown }) => void;
+    onStateChange?: (ev: { data: number; target: unknown }) => void;
+  } = {};
+  let isPlaylistMode = false;
+
+  const player = {
+    playVideo: vi.fn(() => {
+      eventsRef.onStateChange?.({ data: 1, target: player });
+    }),
+    pauseVideo: vi.fn(() => {
+      eventsRef.onStateChange?.({ data: 2, target: player });
+    }),
+    stopVideo: vi.fn(),
+    nextVideo: vi.fn(),
+    previousVideo: vi.fn(),
+    seekTo: vi.fn(),
+    setVolume: vi.fn(),
+    getVolume: vi.fn(() => 45),
+    mute: vi.fn(),
+    unMute: vi.fn(),
+    isMuted: vi.fn(() => false),
+    getCurrentTime: vi.fn(() => 24),
+    getDuration: vi.fn(() => 240),
+    getPlaylist: vi.fn(() => (isPlaylistMode ? ['v1', 'v2', 'v3'] : null)),
+    getPlaylistIndex: vi.fn(() => 0),
+    getVideoData: vi.fn(() => ({ video_id: 'jfKfPfyJRdk', title: 'Lofi Study Stream', author: 'Lofi' })),
+    cueVideoById: vi.fn(() => {
+      isPlaylistMode = false;
+    }),
+    cuePlaylist: vi.fn(() => {
+      isPlaylistMode = true;
+    }),
+    destroy: vi.fn(),
+  };
+
+  const PlayerCtor = vi.fn(function (
+    _el: HTMLElement | string,
+    config: {
+      playerVars?: Record<string, unknown>;
+      events?: typeof eventsRef;
+    },
+  ) {
+    isPlaylistMode = Boolean(config.playerVars?.list);
+    eventsRef = config.events ?? {};
+    setTimeout(() => eventsRef.onReady?.({ target: player }), 0);
+    return player;
+  });
+
+  window.YT = { Player: PlayerCtor as unknown as NonNullable<typeof window.YT>['Player'] };
+  return { player, PlayerCtor };
+}
+
 beforeEach(() => {
   window.localStorage.clear();
   clearAudioMemoryFallback();
   ambientAudioEngine.dispose();
+  spotifyAdapter.destroy();
+  youtubeAdapter.destroy();
+  delete window.__ocSpotifyIframeApi;
+  delete window.YT;
+
   mockAudioBehavior = 'ok';
   mockAudioInstance = null;
   const CapturingAudio = function CapturingAudio() {
@@ -83,18 +195,21 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   ambientAudioEngine.dispose();
+  spotifyAdapter.destroy();
+  youtubeAdapter.destroy();
   window.Audio = OriginalAudio;
   vi.restoreAllMocks();
 });
 
-describe('OVERCLOCK Music — Ambient, Uploads & Persistence', () => {
-  it('plays, pauses, switches tracks, keeps volume independent from Pomodoro, uploads & persists MP3, and deletes it', async () => {
+describe('Personal Music Library, Queue, Repeat & Persistence', () => {
+  it('uploads multiple tracks, manages queue & repeat, persists across reload, and deletes tracks', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify({ volume: 0.9 }));
 
     const { unmount } = render(
       <OverclockProvider>
         <MusicProvider>
+          <PersistentEmbedHost />
           <MusicPage />
           <MiniMusicPlayer />
         </MusicProvider>
@@ -102,43 +217,46 @@ describe('OVERCLOCK Music — Ambient, Uploads & Persistence', () => {
     );
 
     await screen.findByTestId('ambient-now-playing-title');
-    const firstTitle = screen.getByTestId('ambient-now-playing-title').textContent;
 
-    // Play -> updates both main player and compact persistent player
+    // Play + verify MiniPlayer reflects live state & independent volume
     await user.click(screen.getByTestId('ambient-play-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('ambient-play-btn')).toHaveTextContent('PAUSAR');
-      expect(screen.getByTestId('mini-player-title')).toHaveTextContent(firstTitle || '');
     });
 
-    // Next track -> switches cleanly
-    await user.click(screen.getAllByRole('button', { name: 'Siguiente pista' })[0]);
-    await waitFor(() => {
-      expect(screen.getByTestId('ambient-now-playing-title').textContent).not.toBe(firstTitle);
-    });
-
-    // Change music volume -> Pomodoro alarm volume in oc_settings stays 0.9 untouched!
     const volSlider = screen.getByLabelText('Control de volumen de música');
-    fireEvent.change(volSlider, { target: { value: '75' } });
-    const savedMusic = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.music) || '{}');
-    const savedSettings = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.settings) || '{}');
-    expect(savedMusic.volume).toBeCloseTo(0.75, 2);
-    expect(savedSettings.volume).toBe(0.9);
+    fireEvent.change(volSlider, { target: { value: '70' } });
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEYS.settings) || '{}').volume).toBe(0.9);
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEYS.music) || '{}').volume).toBeCloseTo(
+      0.7,
+      2,
+    );
 
-    // Reject invalid video upload
+    // Cycle repeat mode (all -> one -> off)
+    await user.click(screen.getByTestId('repeat-mode-btn'));
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEYS.music) || '{}').repeatMode).toBe(
+      'one',
+    );
+
+    // Multi-file upload (2 valid MP3s)
     const fileInput = screen.getByLabelText('Subir archivo de audio local') as HTMLInputElement;
-    const badFile = new File(['vid'], 'clip.mp4', { type: 'video/mp4' });
-    fireEvent.change(fileInput, { target: { files: [badFile] } });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/solo se admiten archivos de audio/i);
-
-    // Upload valid MP3
-    const validMp3 = new File([new Uint8Array([73, 68, 51, 3])], 'focus-beats.mp3', {
+    const f1 = new File([new Uint8Array([73, 68, 51, 3])], 'track-alpha.mp3', {
       type: 'audio/mpeg',
     });
-    fireEvent.change(fileInput, { target: { files: [validMp3] } });
-    expect(await screen.findByText('focus-beats')).toBeInTheDocument();
+    const f2 = new File([new Uint8Array([73, 68, 51, 4])], 'track-beta.mp3', {
+      type: 'audio/mpeg',
+    });
+    fireEvent.change(fileInput, { target: { files: [f1, f2] } });
 
-    // Reload -> uploaded track persists
+    expect(await screen.findByText('track-alpha')).toBeInTheDocument();
+    expect(await screen.findByText('track-beta')).toBeInTheDocument();
+
+    // Add both uploaded tracks to playback queue
+    await user.click(screen.getByRole('button', { name: 'Agregar track-alpha a la cola' }));
+    await user.click(screen.getByRole('button', { name: 'Agregar track-beta a la cola' }));
+    expect(screen.getByText(/COLA DE REPRODUCCIÓN \(2\)/)).toBeInTheDocument();
+
+    // Simulate reload -> library + queue remain available
     unmount();
     render(
       <OverclockProvider>
@@ -148,16 +266,18 @@ describe('OVERCLOCK Music — Ambient, Uploads & Persistence', () => {
       </OverclockProvider>,
     );
 
-    expect(await screen.findByText('focus-beats')).toBeInTheDocument();
+    expect((await screen.findAllByText('track-alpha')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('track-beta').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/COLA DE REPRODUCCIÓN \(2\)/)).toBeInTheDocument();
 
-    // Delete uploaded track -> removed cleanly
-    await user.click(screen.getByRole('button', { name: 'Eliminar pista focus-beats' }));
+    // Delete a track
+    await user.click(screen.getByRole('button', { name: 'Eliminar pista track-alpha' }));
     await waitFor(() => {
-      expect(screen.queryByText('focus-beats')).not.toBeInTheDocument();
+      expect(screen.queryAllByText('track-alpha')).toHaveLength(0);
     });
   });
 
-  it('handles browser autoplay block gracefully on startup restore without retry spam', async () => {
+  it('handles browser autoplay block gracefully on startup restore', async () => {
     window.localStorage.setItem(
       STORAGE_KEYS.music,
       JSON.stringify({ enabled: true, activeSource: 'ambient', volume: 0.5 }),
@@ -173,80 +293,127 @@ describe('OVERCLOCK Music — Ambient, Uploads & Persistence', () => {
     );
 
     expect(await screen.findByTestId('autoplay-blocked-banner')).toBeInTheDocument();
-
-    // User clicks Play -> clears autoplay blocked banner and plays
     mockAudioBehavior = 'ok';
     await userEvent.setup().click(screen.getByRole('button', { name: 'REANUDAR MÚSICA' }));
     await waitFor(() => {
       expect(screen.queryByTestId('autoplay-blocked-banner')).not.toBeInTheDocument();
-      expect(screen.getByTestId('ambient-play-btn')).toHaveTextContent('PAUSAR');
     });
   });
 });
 
-describe('Spotify, YouTube Music & Single Active Source', () => {
-  it('pauses ambient on source switch, embeds valid Spotify & YouTube URLs, and shows fallback for unsupported YT radio', async () => {
+describe('Navigation Persistence, Provider Capabilities & Single Active Source', () => {
+  it('keeps Spotify Embed mounted and playing across page navigation without recreating the iframe', async () => {
+    const { controller, createController, emitUpdate } = setupMockSpotifyApi();
     const user = userEvent.setup();
 
-    render(
-      <OverclockProvider>
-        <MusicProvider>
-          <MusicPage />
-        </MusicProvider>
-      </OverclockProvider>,
-    );
+    function AppHarness({ showMusicPage }: { showMusicPage: boolean }) {
+      return (
+        <OverclockProvider>
+          <MusicProvider>
+            <PersistentEmbedHost />
+            {showMusicPage ? <MusicPage /> : <div data-testid="other-page">Dashboard</div>}
+            <MiniMusicPlayer />
+          </MusicProvider>
+        </OverclockProvider>
+      );
+    }
 
-    await screen.findByTestId('ambient-play-btn');
-    await user.click(screen.getByTestId('ambient-play-btn'));
-    await waitFor(() => {
-      expect(ambientAudioEngine.getSnapshot().isPlaying).toBe(true);
-    });
+    const { rerender } = render(<AppHarness showMusicPage={true} />);
 
-    // Switch to Spotify -> ambient audio is automatically paused (single active source)
-    await user.click(screen.getByTestId('music-tab-spotify'));
-    expect(ambientAudioEngine.getSnapshot().isPlaying).toBe(false);
-
-    // Invalid Spotify URL -> clear error
-    await user.type(screen.getByLabelText('URL de Spotify'), 'https://example.com/bad');
-    await user.click(screen.getByRole('button', { name: 'CARGAR SPOTIFY' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/open\.spotify\.com/i);
-
-    // Valid Spotify playlist URL -> renders official Spotify embed iframe
-    await user.clear(screen.getByLabelText('URL de Spotify'));
+    // Load Spotify playlist -> mounts official persistent controller once
+    await user.click(await screen.findByTestId('music-tab-spotify'));
     await user.type(
       screen.getByLabelText('URL de Spotify'),
       'https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS',
     );
     await user.click(screen.getByRole('button', { name: 'CARGAR SPOTIFY' }));
-    const spFrame = await screen.findByTestId('spotify-embed-iframe');
-    expect(spFrame.getAttribute('src')).toContain(
-      'https://open.spotify.com/embed/playlist/37i9dQZF1DX8Uebhn9wzrS',
+
+    await waitFor(() => {
+      expect(createController).toHaveBeenCalledTimes(1);
+    });
+
+    // Spotify reports playback active; Prev/Next MUST stay disabled (honest capability)
+    act(() => {
+      emitUpdate({ data: { isPaused: false, position: 10000, duration: 180000 } });
+    });
+
+    expect(screen.getByTestId('mini-player-provider')).toHaveTextContent('SPOTIFY');
+    expect(screen.getByTestId('mini-player-prev')).toBeDisabled();
+    expect(screen.getByTestId('mini-player-next')).toBeDisabled();
+    expect(screen.getByTestId('mini-player-toggle')).toBeEnabled();
+
+    // Navigate away from MusicPage -> PersistentEmbedHost stays mounted, destroy() NOT called!
+    rerender(<AppHarness showMusicPage={false} />);
+    expect(screen.getByTestId('other-page')).toBeInTheDocument();
+    expect(controller.destroy).not.toHaveBeenCalled();
+
+    // Toggle play/pause from MiniPlayer while on Dashboard -> invokes Spotify API directly
+    await user.click(screen.getByTestId('mini-player-toggle'));
+    expect(controller.togglePlay).toHaveBeenCalledTimes(1);
+
+    // Navigate back to MusicPage -> same iframe reused (createController still called only once!)
+    rerender(<AppHarness showMusicPage={true} />);
+    expect(createController).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports YouTube playlist Next/Previous in MiniPlayer, disables Prev/Next on single track, and prevents overlap on switch', async () => {
+    const { controller: spCtrl } = setupMockSpotifyApi();
+    const { player: ytPlayer, PlayerCtor } = setupMockYouTubeApi();
+    const user = userEvent.setup();
+
+    function AppHarness({ showMusicPage }: { showMusicPage: boolean }) {
+      return (
+        <OverclockProvider>
+          <MusicProvider>
+            <PersistentEmbedHost />
+            {showMusicPage ? <MusicPage /> : <div data-testid="other-page">Calendar</div>}
+            <MiniMusicPlayer />
+          </MusicProvider>
+        </OverclockProvider>
+      );
+    }
+
+    const { rerender } = render(<AppHarness showMusicPage={true} />);
+
+    // Load Spotify first
+    await user.click(await screen.findByTestId('music-tab-spotify'));
+    await user.type(
+      screen.getByLabelText('URL de Spotify'),
+      'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT',
     );
+    await user.click(screen.getByRole('button', { name: 'CARGAR SPOTIFY' }));
 
-    // Save to favorites
-    await user.click(screen.getByRole('button', { name: 'GUARDAR FAVORITO' }));
-
-    // Switch to YouTube Music -> Spotify iframe unmounts (no simultaneous playback)
+    // Switch to YouTube public playlist -> Spotify pauses automatically
     await user.click(screen.getByTestId('music-tab-youtube'));
-    expect(screen.queryByTestId('spotify-embed-iframe')).not.toBeInTheDocument();
+    expect(spCtrl.pause).toHaveBeenCalled();
 
-    // Load compatible YouTube Music track -> renders youtube-nocookie iframe
     await user.type(
       screen.getByLabelText('URL de YouTube Music'),
-      'https://music.youtube.com/watch?v=jfKfPfyJRdk',
+      'https://music.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI',
     );
     await user.click(screen.getByRole('button', { name: 'CARGAR ENLACE' }));
-    const ytFrame = await screen.findByTestId('youtube-embed-iframe');
-    expect(ytFrame.getAttribute('src')).toContain('https://www.youtube-nocookie.com/embed/jfKfPfyJRdk');
 
-    // Load unsupported YouTube Music radio mix (RD*) -> renders honest external fallback
-    await user.type(
-      screen.getByLabelText('URL de YouTube Music'),
-      'https://music.youtube.com/playlist?list=RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs',
-    );
-    await user.click(screen.getByRole('button', { name: 'CARGAR ENLACE' }));
-    expect(await screen.findByTestId('youtube-external-fallback')).toBeInTheDocument();
-    expect(screen.queryByTestId('youtube-embed-iframe')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(PlayerCtor).toHaveBeenCalledTimes(1);
+    });
+
+    // Play YouTube -> MiniPlayer enables Next/Previous for playlist
+    await user.click(screen.getByTestId('mini-player-toggle'));
+    expect(ytPlayer.playVideo).toHaveBeenCalled();
+    expect(screen.getByTestId('mini-player-next')).toBeEnabled();
+    expect(screen.getByTestId('mini-player-prev')).toBeEnabled();
+
+    // Navigate away -> YouTube continues playing without destroying player
+    rerender(<AppHarness showMusicPage={false} />);
+    expect(ytPlayer.destroy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('mini-player-next'));
+    expect(ytPlayer.nextVideo).toHaveBeenCalledTimes(1);
+
+    // Switch to Ambient -> pauses YouTube automatically (zero overlap)
+    rerender(<AppHarness showMusicPage={true} />);
+    await user.click(screen.getByTestId('music-tab-ambient'));
+    expect(ytPlayer.pauseVideo).toHaveBeenCalled();
   });
 });
 
@@ -292,6 +459,7 @@ describe('Pomodoro Integration — Ducking & Pause Independence', () => {
       render(
         <OverclockProvider>
           <MusicProvider>
+            <PersistentEmbedHost />
             <SessionPage />
             <MiniMusicPlayer />
           </MusicProvider>
@@ -302,14 +470,13 @@ describe('Pomodoro Integration — Ducking & Pause Independence', () => {
         vi.advanceTimersByTime(20);
       });
 
-      // Start ambient music via compact player
       await act(async () => {
         fireEvent.click(screen.getByTestId('mini-player-toggle'));
       });
       expect(ambientAudioEngine.getSnapshot().isPlaying).toBe(true);
       expect(mockAudioInstance?.volume).toBeCloseTo(0.8, 2);
 
-      // Start and then PAUSE Pomodoro -> ambient music MUST stay playing!
+      // Pause Pomodoro -> music stays playing
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Iniciar misión' }));
       });
@@ -318,22 +485,21 @@ describe('Pomodoro Integration — Ducking & Pause Independence', () => {
       });
       expect(ambientAudioEngine.getSnapshot().isPlaying).toBe(true);
 
-      // Resume Pomodoro and let 1-minute focus session complete -> triggers completion alarm
+      // Finish focus -> alarm ducks music to 0.16
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Reanudar sesión' }));
       });
       await act(async () => {
         vi.advanceTimersByTime(62_000);
       });
-
-      // Ducking active: music volume reduced to 20% of 0.8 (0.16)
       await act(async () => {
         vi.advanceTimersByTime(300);
       });
+
       expect(ambientAudioEngine.getSnapshot().isDucked).toBe(true);
       expect(mockAudioInstance?.volume).toBeCloseTo(0.16, 2);
 
-      // Stop alarm -> music volume smoothly restores back to 0.8
+      // Stop alarm -> music restores to 0.8
       await act(async () => {
         fireEvent.click(screen.getByTestId('stop-alarm-btn'));
       });

@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { MiniMusicPlayer } from '@/components/music/MiniMusicPlayer';
+import { PersistentEmbedHost } from '@/components/music/PersistentEmbedHost';
 import { Toast } from '@/components/ui/Primitives';
 import { AtmosphericEngine } from '@/components/visual-engine/AtmosphericEngine';
 import { BackgroundLayer } from '@/components/visual-engine/BackgroundLayer';
@@ -30,6 +31,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         <Sidebar />
         <main className="oc-main">{children}</main>
       </div>
+      <PersistentEmbedHost />
       <MiniMusicPlayer />
       <Toast message={toastMessage} />
     </>

@@ -3,10 +3,16 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Disc3,
+  ListMusic,
   Loader2,
   Pause,
   Play,
+  Plus,
+  Repeat,
+  Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -14,54 +20,70 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { Panel, Tag } from '@/components/ui/Primitives';
 import { AMBIENT_COLLECTIONS } from '@/domain/music-types';
 import { useMusic } from '@/state/MusicContext';
 
 function formatBytes(bytes?: number): string {
-  if (!bytes || bytes <= 0) return '';
+  if (!bytes || bytes <= 0) return '0 KB';
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+  const total = Math.floor(sec);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
 export function AmbientPlayerPanel() {
   const {
     prefs,
     filteredTracks,
+    queueTracks,
     currentTrack,
+    playback,
     isPlaying,
     isBuffering,
     isDucked,
     autoplayBlocked,
     playbackError,
     missingBlobTrackIds,
+    totalUploadedBytes,
     playAmbient,
     toggleAmbientPlay,
     selectAmbientTrack,
     nextTrack,
     prevTrack,
+    seekAmbient,
     setCollection,
     setMusicVolume,
     toggleMusicMute,
     toggleShuffle,
-    uploadAudioTrack,
+    cycleRepeatMode,
+    addToQueue,
+    removeFromQueue,
+    moveQueueItem,
+    clearQueue,
+    uploadMultipleAudioTracks,
     deleteUploadedTrack,
   } = useMusic();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
     setUploadError(null);
     setUploading(true);
     try {
-      const res = await uploadAudioTrack(file);
-      if (!res.ok && res.error) {
-        setUploadError(res.error);
+      const res = await uploadMultipleAudioTracks(Array.from(fileList));
+      if (res.errors.length > 0) {
+        setUploadError(res.errors[0]);
       }
     } finally {
       setUploading(false);
@@ -69,9 +91,16 @@ export function AmbientPlayerPanel() {
     }
   };
 
+  const repeatLabel =
+    prefs.repeatMode === 'one'
+      ? 'Repetir pista actual'
+      : prefs.repeatMode === 'all'
+        ? 'Repetir lista completa'
+        : 'Sin repetición';
+
   return (
     <div className="space-y-4">
-      {/* Opera GX-Inspired Hero Ambient Deck */}
+      {/* Studio Ambient & Personal Library Deck */}
       <div className="oc-panel !p-0 overflow-hidden">
         <div
           className="relative p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-5 border-b border-[var(--border)]"
@@ -100,14 +129,14 @@ export function AmbientPlayerPanel() {
             </span>
           </div>
 
-          {/* Track Meta + Primary Transport Controls */}
+          {/* Track Meta + Seek + Transport Controls */}
           <div className="flex-1 min-w-0 text-center sm:text-left w-full">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 mb-2">
               <Tag variant={isPlaying ? 'green' : 'default'}>
                 {isPlaying ? 'REPRODUCIENDO' : isBuffering ? 'CARGANDO' : 'EN ESPERA'}
               </Tag>
               {currentTrack.source === 'upload' ? (
-                <Tag variant="purple">ARCHIVO LOCAL</Tag>
+                <Tag variant="purple">BIBLIOTECA PERSONAL</Tag>
               ) : (
                 <Tag variant="cyan">ROYALTY-FREE</Tag>
               )}
@@ -124,8 +153,33 @@ export function AmbientPlayerPanel() {
               {currentTrack.artist}
             </p>
 
+            {/* Progress & Seek Scrubber */}
+            {playback.durationSec > 0 && (
+              <div className="mt-3 flex items-center gap-2.5">
+                <span className="font-mono-oc text-[10px] text-[var(--text3)] tabular-nums w-9 text-right">
+                  {formatTime(playback.currentTimeSec)}
+                </span>
+                <input
+                  type="range"
+                  aria-label="Posición de reproducción"
+                  min={0}
+                  max={Math.floor(playback.durationSec)}
+                  step={1}
+                  value={Math.min(
+                    Math.floor(playback.durationSec),
+                    Math.floor(playback.currentTimeSec),
+                  )}
+                  onChange={(e) => seekAmbient(Number(e.target.value))}
+                  className="oc-range flex-1"
+                />
+                <span className="font-mono-oc text-[10px] text-[var(--text3)] tabular-nums w-9">
+                  {formatTime(playback.durationSec)}
+                </span>
+              </div>
+            )}
+
             {/* Transport Row */}
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 mt-4">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3.5">
               <button
                 type="button"
                 onClick={toggleShuffle}
@@ -184,10 +238,25 @@ export function AmbientPlayerPanel() {
               >
                 <SkipForward size={16} />
               </button>
+
+              <button
+                type="button"
+                onClick={cycleRepeatMode}
+                aria-label={repeatLabel}
+                title={repeatLabel}
+                data-testid="repeat-mode-btn"
+                className={`w-9 h-9 rounded-[3px] border flex items-center justify-center cursor-pointer transition-colors ${
+                  prefs.repeatMode !== 'off'
+                    ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
+                    : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
+                }`}
+              >
+                {prefs.repeatMode === 'one' ? <Repeat1 size={15} /> : <Repeat size={15} />}
+              </button>
             </div>
           </div>
 
-          {/* Independent Ambient Volume Column */}
+          {/* Independent Music Volume Column */}
           <div className="w-full sm:w-[190px] shrink-0 p-3 rounded-[3px] border border-[var(--border)] bg-[var(--bg3)]">
             <div className="flex items-center justify-between mb-2">
               <span className="oc-label">VOLUMEN MÚSICA</span>
@@ -259,11 +328,79 @@ export function AmbientPlayerPanel() {
         )}
       </div>
 
-      {/* Collection Selector + Upload Local Audio */}
+      {/* Playback Queue Panel (shown when queue has items) */}
+      {queueTracks.length > 0 && (
+        <Panel
+          title={`COLA DE REPRODUCCIÓN (${queueTracks.length})`}
+          action={
+            <button
+              type="button"
+              onClick={clearQueue}
+              className="oc-btn oc-btn-ghost !py-1 !px-2 !min-h-[26px] !text-[10px]"
+            >
+              LIMPIAR COLA
+            </button>
+          }
+        >
+          <div className="divide-y divide-[var(--border)]">
+            {queueTracks.map((qt, idx) => (
+              <div
+                key={`${qt.id}-${idx}`}
+                className="flex items-center justify-between gap-2 py-2 px-1"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ListMusic size={13} className="text-[var(--accent)] shrink-0" />
+                  <span className="font-mono-oc text-[10px] text-[var(--text3)] w-4">
+                    {idx + 1}.
+                  </span>
+                  <span className="font-hud text-[13px] font-bold text-[var(--text)] truncate">
+                    {qt.title}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveQueueItem(idx, idx - 1)}
+                    aria-label={`Subir ${qt.title} en cola`}
+                    className="p-1 text-[var(--text3)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer"
+                  >
+                    <ArrowUp size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === queueTracks.length - 1}
+                    onClick={() => moveQueueItem(idx, idx + 1)}
+                    aria-label={`Bajar ${qt.title} en cola`}
+                    className="p-1 text-[var(--text3)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer"
+                  >
+                    <ArrowDown size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeFromQueue(idx)}
+                    aria-label={`Quitar ${qt.title} de cola`}
+                    className="p-1 text-[var(--text3)] hover:text-[var(--red)] cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {/* Collection Selector + Personal Music Library Upload */}
       <Panel
-        title="COLECCIONES Y BIBLIOTECA AMBIENT"
+        title="BIBLIOTECA PERSONAL Y COLECCIONES"
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {prefs.uploadedTracks.length > 0 && (
+              <span className="font-mono-oc text-[10px] text-[var(--text3)]">
+                {prefs.uploadedTracks.length} locales · {formatBytes(totalUploadedBytes)}
+              </span>
+            )}
             <button
               type="button"
               disabled={uploading}
@@ -271,19 +408,44 @@ export function AmbientPlayerPanel() {
               className="oc-btn oc-btn-outline !py-1 !px-2.5 !min-h-[30px] !text-[10px]"
             >
               {uploading ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
-              SUBIR AUDIO (MP3/OGG/WAV)
+              SUBIR AUDIO (MP3/OGG/WAV/M4A)
             </button>
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               accept="audio/mpeg,audio/ogg,audio/wav,audio/webm,audio/mp4,audio/aac,audio/flac,.mp3,.ogg,.wav,.m4a,.aac,.flac"
               aria-label="Subir archivo de audio local"
               className="hidden"
-              onChange={handleFileChange}
+              onChange={(e) => void handleFiles(e.target.files)}
             />
           </div>
         }
       >
+        {/* Drag & Drop Upload Zone */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            void handleFiles(e.dataTransfer.files);
+          }}
+          className={`mb-4 rounded-[4px] border border-dashed px-4 py-3 text-center transition-colors ${
+            dragOver
+              ? 'border-[var(--accent)] bg-[var(--accent-glow)]'
+              : 'border-[var(--border2)] bg-[var(--bg3)]/60'
+          }`}
+        >
+          <p className="font-mono-oc text-[11px] text-[var(--text2)]">
+            Arrastra uno o varios archivos de audio aquí o usa el botón{' '}
+            <strong>SUBIR AUDIO</strong>. Guardado 100% local en IndexedDB.
+          </p>
+        </div>
+
         {uploadError && (
           <div
             role="alert"
@@ -319,10 +481,10 @@ export function AmbientPlayerPanel() {
         {filteredTracks.length === 0 ? (
           <div className="rounded-[3px] border border-dashed border-[var(--border2)] bg-[var(--bg3)] py-8 px-4 text-center">
             <p className="font-mono-oc text-[12px] text-[var(--text2)]">
-              No hay pistas en esta colección aún.
+              No hay pistas en tu biblioteca personal aún.
             </p>
             <p className="font-mono-oc text-[10px] text-[var(--text3)] mt-1">
-              Sube archivos MP3, OGG, WAV, M4A o FLAC para guardarlos localmente en IndexedDB.
+              Sube archivos MP3, OGG, WAV, M4A o FLAC para guardarlos localmente en tu navegador.
             </p>
           </div>
         ) : (
@@ -368,32 +530,41 @@ export function AmbientPlayerPanel() {
                       >
                         {track.title}
                       </span>
-                      {track.source === 'upload' && (
-                        <Tag variant="purple">LOCAL</Tag>
-                      )}
-                      {isMissing && (
-                        <Tag variant="amber">ARCHIVO FALTANTE</Tag>
-                      )}
+                      {track.source === 'upload' && <Tag variant="purple">LOCAL</Tag>}
+                      {isMissing && <Tag variant="amber">ARCHIVO FALTANTE</Tag>}
                     </div>
                     <div className="font-mono-oc text-[10px] text-[var(--text3)] truncate">
                       {track.artist}
+                      {track.durationSec > 0 ? ` · ${formatTime(track.durationSec)}` : ''}
                       {track.source === 'upload' && track.sizeBytes
                         ? ` · ${formatBytes(track.sizeBytes)}`
-                        : ' · Bucle continuo'}
+                        : ''}
                     </div>
                   </div>
 
-                  {track.source === 'upload' && (
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      onClick={() => void deleteUploadedTrack(track.id)}
-                      aria-label={`Eliminar pista ${track.title}`}
-                      title="Eliminar pista local"
-                      className="p-2 rounded-[3px] text-[var(--text3)] hover:text-[var(--red)] hover:bg-[var(--red-glow)] cursor-pointer transition-colors shrink-0"
+                      onClick={() => addToQueue(track.id)}
+                      aria-label={`Agregar ${track.title} a la cola`}
+                      title="Agregar a la cola"
+                      className="p-2 rounded-[3px] text-[var(--text3)] hover:text-[var(--accent)] hover:bg-[var(--surface2)] cursor-pointer transition-colors"
                     >
-                      <Trash2 size={14} />
+                      <Plus size={14} />
                     </button>
-                  )}
+
+                    {track.source === 'upload' && (
+                      <button
+                        type="button"
+                        onClick={() => void deleteUploadedTrack(track.id)}
+                        aria-label={`Eliminar pista ${track.title}`}
+                        title="Eliminar pista local"
+                        className="p-2 rounded-[3px] text-[var(--text3)] hover:text-[var(--red)] hover:bg-[var(--red-glow)] cursor-pointer transition-colors"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
