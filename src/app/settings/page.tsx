@@ -4,27 +4,32 @@ import React, { useRef, useState } from 'react';
 import { Download, RotateCcw, Upload, X } from 'lucide-react';
 import { AudioSettingsPanel } from '@/components/settings/AudioSettingsPanel';
 import { BackgroundManager } from '@/components/settings/BackgroundManager';
+import { ThemeSelector } from '@/components/settings/ThemeSelector';
 import { HudHeader, Modal, Panel, Tag, Toggle } from '@/components/ui/Primitives';
 import { ACHIEVEMENTS } from '@/domain/achievements';
-import { COMMON_TIMEZONES, THEMES } from '@/domain/constants';
+import {
+  COMMON_TIMEZONES,
+  DAILY_GOAL_LIMITS,
+  DAILY_GOAL_PRESETS,
+  DEFAULT_DAILY_GOAL_MINUTES,
+} from '@/domain/constants';
 import { formatDuration, resolveTimezone, toDateKey } from '@/domain/dates';
 import { parseBackupJson, type ParsedBackup } from '@/domain/schemas';
 import { deriveAllStats } from '@/domain/stats';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 export default function SettingsPage() {
   const {
     data,
     telemetry,
     updateSettings,
-    applyTheme,
     addCustomQuote,
     deleteCustomQuote,
     buildExportPayload,
     applyImport,
     resetStats,
     showToast,
-  } = useOverclock();
+  } = useOverclockData();
 
   const [quoteInput, setQuoteInput] = useState('');
   const [pendingBackup, setPendingBackup] = useState<{
@@ -112,49 +117,69 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* LEFT COLUMN */}
         <div className="space-y-4">
-          {/* F1 Themes */}
-          <Panel title="CONSTRUCTOR — TEMA DE EQUIPO F1">
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-              {THEMES.map((t) => {
-                const active = data.settings.theme === t.key;
-                return (
-                  <button
-                    key={t.key}
-                    type="button"
-                    title={t.team}
-                    onClick={() => applyTheme(t.key)}
-                    className={`relative overflow-hidden rounded-[2px] border p-2.5 text-center cursor-pointer transition-all bg-[var(--bg3)] hover:-translate-y-0.5 ${
-                      active
-                        ? 'border-[var(--accent)] shadow-[0_0_16px_var(--accent-glow)]'
-                        : 'border-[var(--border)] hover:border-[var(--border2)]'
-                    }`}
-                  >
-                    <div
-                      className="h-[3px] -mx-2.5 -mt-2.5 mb-2"
-                      style={{ background: t.livery }}
-                    />
-                    <div
-                      className="font-mono-oc text-[9px] font-bold uppercase tracking-wider leading-tight"
-                      style={{ color: active ? t.accent : 'var(--text2)' }}
-                    >
-                      {t.name}
-                    </div>
-                    <div
-                      className="font-hud text-[8px] font-extrabold tracking-[1.2px] uppercase mt-1 opacity-60"
-                      style={{ color: active ? t.accent2 : undefined }}
-                    >
-                      {t.team}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </Panel>
+          {/* Overhauled Token-Based Theme Selector */}
+          <ThemeSelector />
 
-          {/* Interface */}
-          <Panel title="INTERFAZ">
+          {/* Interface & Daily Goal */}
+          <Panel title="INTERFAZ Y META DIARIA">
             <div className="divide-y divide-[var(--border)]">
-              <div className="flex items-center justify-between py-3">
+              <div className="py-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
+                      Meta Diaria de Estudio
+                    </div>
+                    <div className="font-mono-oc text-[10px] text-[var(--text3)]">
+                      Objetivo diario reflejado en Resumen de Hoy
+                    </div>
+                  </div>
+                  <span className="font-hud text-[16px] font-extrabold text-[var(--accent)] tabular-nums">
+                    {formatDuration(data.settings.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES, true)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {DAILY_GOAL_PRESETS.map((mins) => {
+                    const currentGoal = data.settings.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES;
+                    const active = currentGoal === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => updateSettings({ dailyGoalMinutes: mins })}
+                        className={`px-2.5 py-1 rounded-[3px] border font-mono-oc text-[11px] cursor-pointer transition-colors ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)] font-semibold'
+                            : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
+                        }`}
+                      >
+                        {formatDuration(mins, true)}
+                      </button>
+                    );
+                  })}
+                  <input
+                    type="number"
+                    aria-label="Meta diaria personalizada en minutos"
+                    min={DAILY_GOAL_LIMITS.min}
+                    max={DAILY_GOAL_LIMITS.max}
+                    step={15}
+                    value={data.settings.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES}
+                    onChange={(e) => {
+                      const val = Number.parseInt(e.target.value, 10);
+                      if (
+                        Number.isFinite(val) &&
+                        val >= DAILY_GOAL_LIMITS.min &&
+                        val <= DAILY_GOAL_LIMITS.max
+                      ) {
+                        updateSettings({ dailyGoalMinutes: val });
+                      }
+                    }}
+                    className="oc-input !w-[88px] !py-1 !min-h-[30px]"
+                  />
+                  <span className="font-mono-oc text-[10px] text-[var(--text3)]">min</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
                     Animaciones
@@ -170,13 +195,13 @@ export default function SettingsPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between py-3">
+              <div className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
                     Efectos de Brillo
                   </div>
                   <div className="font-mono-oc text-[10px] text-[var(--text3)]">
-                    Intensidad del resplandor neón y niebla ambiental
+                    Intensidad de resaltados y sombras de acento
                   </div>
                 </div>
                 <Toggle
@@ -186,7 +211,7 @@ export default function SettingsPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between py-3">
+              <div className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
                     Inicio Automático
@@ -326,7 +351,7 @@ export default function SettingsPage() {
               </div>
               <select
                 aria-label="Zona horaria para exámenes"
-                className="oc-select !w-[230px]"
+                className="oc-select w-full sm:!w-[240px]"
                 value={data.settings.examTimezone || 'auto'}
                 onChange={(e) => updateSettings({ examTimezone: e.target.value })}
               >
@@ -343,7 +368,7 @@ export default function SettingsPage() {
           {/* Data Management */}
           <Panel title="DATOS Y RESPALDO">
             <div className="divide-y divide-[var(--border)]">
-              <div className="flex items-center justify-between py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
                     Exportar Datos
@@ -362,7 +387,7 @@ export default function SettingsPage() {
                 </button>
               </div>
 
-              <div className="flex items-center justify-between py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
                     Importar Datos
@@ -393,7 +418,7 @@ export default function SettingsPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--red)]">
                     Reiniciar Estadísticas

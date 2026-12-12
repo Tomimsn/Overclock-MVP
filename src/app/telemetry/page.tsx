@@ -11,11 +11,11 @@ import { HudHeader, Panel, StatCard } from '@/components/ui/Primitives';
 import { resolveTheme } from '@/domain/constants';
 import { formatDuration } from '@/domain/dates';
 import { deriveRecentDays } from '@/domain/stats';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 export default function TelemetryPage() {
-  const { data, telemetry } = useOverclock();
-  const theme = resolveTheme(data.settings.theme);
+  const { data, telemetry } = useOverclockData();
+  const theme = useMemo(() => resolveTheme(data.settings.theme), [data.settings.theme]);
 
   const last14Days = useMemo(
     () => deriveRecentDays(telemetry.heatmap, 14),
@@ -51,7 +51,7 @@ export default function TelemetryPage() {
       />
 
       {/* 6 Core Telemetry Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 mb-5">
         <StatCard
           value={formatDuration(telemetry.totalMinutes)}
           label="TIEMPO TOTAL"
@@ -92,6 +92,7 @@ export default function TelemetryPage() {
             dayKeys={telemetry.weekly.dayKeys}
             accent={theme.accent}
             animations={data.settings.animations}
+            themeTokens={theme.tokens}
           />
         </Panel>
 
@@ -101,6 +102,7 @@ export default function TelemetryPage() {
             variant="pie"
             height={200}
             animations={data.settings.animations}
+            themeTokens={theme.tokens}
           />
         </Panel>
       </div>
@@ -119,12 +121,14 @@ export default function TelemetryPage() {
                 return (
                   <div
                     key={cell.dateKey}
-                    className="w-full aspect-square border border-white/[0.03] hover:border-[var(--accent)] transition-transform hover:scale-125 cursor-default"
+                    className="w-full aspect-square border border-[var(--border)] hover:border-[var(--accent)] transition-transform hover:scale-125 cursor-default"
                     style={{
                       backgroundColor:
                         cell.minutes > 0
                           ? `rgba(${r}, ${g}, ${b}, ${intensity.toFixed(2)})`
-                          : 'rgba(255, 255, 255, 0.025)',
+                          : theme.scheme === 'light'
+                            ? 'rgba(15, 23, 42, 0.06)'
+                            : 'rgba(255, 255, 255, 0.03)',
                     }}
                     title={`${cell.dateKey}: ${formatDuration(cell.minutes)}`}
                   />
@@ -142,6 +146,7 @@ export default function TelemetryPage() {
             points={last14Days}
             accent={theme.accent}
             animations={data.settings.animations}
+            themeTokens={theme.tokens}
           />
         </Panel>
 
@@ -149,6 +154,7 @@ export default function TelemetryPage() {
           <SessionsBySubjectChart
             slices={telemetry.subjectDistribution}
             animations={data.settings.animations}
+            themeTokens={theme.tokens}
           />
         </Panel>
       </div>

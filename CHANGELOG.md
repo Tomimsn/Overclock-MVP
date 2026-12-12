@@ -2,6 +2,27 @@
 
 All notable changes in the OVERCLOCK migration and subsequent improvements are documented in this file.
 
+## [2.2.0] — 2026-12-12
+
+### Today's Overview Homepage (`/`) & Daily Goal
+- Replaced the legacy general home page with a dedicated **Resumen de Hoy / Today's Overview** dashboard driven by pure `deriveDailyOverview()` (`src/domain/stats.ts`) using local calendar day attribution consistent with Telemetry and Calendar (including midnight-crossing sessions).
+- Added daily KPIs (Focus Time Today + XP today, Completed Sessions + true average duration, Completed Pomodoro Cycles + current cycle block progress, Daily Goal %), interactive Today's Study Time by Subject doughnut chart with rich hover tooltips and clean empty states, chronological today's session history, and compact upcoming exams.
+- Added configurable **Daily Study Goal** (`settings.dailyGoalMinutes`, default 120m, validated 15–720m in `oc_settings`) editable both inline on Today's Overview and in Settings.
+
+### Theme System Overhaul (Zero Full-Screen Color Overlay)
+- **Removed full-screen color tint / red overlay completely:** Eliminated hue-tinted backgrounds and text (`#1a0404`, `#b26262`, etc.), removed the 3 full-screen blurred color fog layers (`.atm-fog-a/b/c`), removed the tinted vignette and scanline sweep, and removed colored inset card washes.
+- Built a centralized design-token engine (`src/domain/themes.ts` + `applyThemeTokensToDocument`) that applies clean neutral surfaces, high-contrast typography, accessible `--accent-contrast` button ink, semantic colors, and adaptive Chart.js tokens onto `:root` without duplicate stylesheets.
+- Refined all **10 F1 Constructor themes** (Mercedes AMG, Scuderia Ferrari, Red Bull Racing, McLaren F1, Aston Martin, Alpine F1, Williams Racing, Haas F1 Team, Kick Sauber, Visa Cash App RB) on crisp neutral carbon surfaces.
+- Added **8 new themes**: **Porsche Weissach**, **Gulf Heritage**, **Minimal Dark**, **Midnight Blue**, **Arctic Ice**, **Cyberpunk**, **Warm Amber**, and **Clean Light** (full light-mode support).
+- Built an upgraded **Theme Selector** (`src/components/settings/ThemeSelector.tsx`) with category filters (`TODOS`, `FÓRMULA 1`, `MOTORSPORT`, `ESTUDIO`) and authentic mini-interface previews.
+
+### Performance & Responsive Polish
+- **Context split (`OverclockContext.tsx`):** Isolated `OverclockDataContext`, `TimerStatusContext`, and `OverclockTimerContext` so 1-second timer ticks produce zero re-renders in `BackgroundLayer`, `AtmosphericEngine`, `Sidebar`, `HomePage`, `TelemetryPage`, `SettingsPage`, `CalendarPage`, `SubjectsPage`, `DumpPage`, and `ExamsPage`.
+- **Midnight-only telemetry recomputation:** Replaced per-minute `todayTick` dependencies with `todayKey`, eliminating 1,439 redundant full-history recalculations per day.
+- **In-place Chart.js updates & memoization (`TelemetryCharts.tsx`):** Wrapped all 4 chart components in `React.memo`, reused live `Chart` instances via `chart.update()` instead of destroying/recreating on updates, added a defensive 2D context guard, and made axes/tooltips adapt cleanly to light and dark themes.
+- **Lightweight `AtmosphericEngine` & `ExamCountdown`:** Debounced canvas resize via `requestAnimationFrame`, reduced particle count, disabled particles on narrow mobile viewports and `prefers-reduced-motion`, and paused `ExamCountdown` intervals when hidden or static (`HOY`/past).
+- **Responsive design polish:** Improved mobile bottom navigation safe-area spacing, typography scaling (`tabular-nums`), touch targets, mobile-friendly form/card wrapping across `/`, `/session`, `/telemetry`, `/subjects`, `/dump`, `/calendar`, `/exams`, and `/settings`.
+
 ## [2.1.0] — 2026-12-12
 
 ### Custom Background System

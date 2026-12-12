@@ -1,21 +1,19 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 /**
  * Global Persistent Background Layer mounted inside AppShell.
  *
- * Fixes all background system issues:
  * - Renders globally across ALL routes (never lost on navigation)
- * - Uses real image preloading with loading / loaded / error states
- * - Never leaves a broken image or blank screen: renders the tailored
- *   fallback gradient immediately and fades the image smoothly in once loaded
- * - Applies a dark telemetry readability scrim so F1 cards and typography
- *   stay sharp and high-contrast over bright custom photos
+ * - Subscribes only to `useOverclockData` so timer ticks never re-render it
+ * - Uses real image preloading with loading / loaded / fallback states
+ * - Never applies a color tint filter over the user's wallpaper: uses a neutral
+ *   theme-scheme readability scrim (`var(--bg-scrim)`) so photos keep true colors
  */
-export function BackgroundLayer() {
-  const { activeBackground, reportBackgroundError } = useOverclock();
+export const BackgroundLayer = React.memo(function BackgroundLayer() {
+  const { activeBackground, reportBackgroundError } = useOverclockData();
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
@@ -68,14 +66,14 @@ export function BackgroundLayer() {
         className="absolute inset-0 transition-opacity duration-500"
         style={{
           background: activeBackground.fallbackGradient,
-          opacity: isLoaded ? 0.35 : 0.9,
+          opacity: isLoaded ? 0.2 : 0.85,
         }}
       />
 
-      {/* Loaded static background image */}
+      {/* Loaded static background image — retains original natural colors */}
       {imageUrl && failedUrl !== imageUrl && (
         <div
-          className="absolute inset-0 bg-cover bg-center transition-opacity duration-700"
+          className="absolute inset-0 bg-cover bg-center transition-opacity duration-500"
           style={{
             backgroundImage: `url("${imageUrl.replace(/"/g, '\\"')}")`,
             opacity: isLoaded ? 0.28 : 0,
@@ -83,14 +81,13 @@ export function BackgroundLayer() {
         />
       )}
 
-      {/* Dark telemetry readability scrim to preserve contrast on all pages */}
+      {/* Neutral scheme-aware readability scrim (zero hue tint) */}
       <div
         className="absolute inset-0"
         style={{
-          background:
-            'radial-gradient(ellipse 95% 95% at 50% 45%, rgba(2, 6, 12, 0.38) 0%, rgba(2, 6, 12, 0.78) 100%)',
+          background: 'var(--bg-scrim)',
         }}
       />
     </div>
   );
-}
+});

@@ -301,8 +301,8 @@ export default function SessionPage() {
         </div>
 
         {/* Hero Progress Ring */}
-        <div className="flex flex-col items-center my-6 relative">
-          <div className="relative w-[290px] h-[290px] sm:w-[360px] sm:h-[360px]">
+        <div className="flex flex-col items-center my-5 sm:my-6 relative">
+          <div className="relative w-[264px] h-[264px] sm:w-[356px] sm:h-[356px]">
             <svg viewBox="0 0 260 260" fill="none" className="w-full h-full oc-timer-svg">
               <circle cx="130" cy="130" r="126" stroke="var(--border)" strokeWidth="1" />
               <circle
@@ -333,7 +333,7 @@ export default function SessionPage() {
             {/* Centered Timer Readout + Samsung-Clock-style [BELL] [ESTIMATED COMPLETION TIME] */}
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
               <div
-                className="font-hud text-[66px] sm:text-[82px] font-extrabold text-[var(--text)] tracking-[2px] leading-none"
+                className="font-hud text-[62px] sm:text-[82px] font-extrabold text-[var(--text)] tracking-[2px] leading-none tabular-nums"
                 data-testid="timer-display"
               >
                 {formatTimerDisplay(timer.remainSec)}
@@ -428,7 +428,7 @@ export default function SessionPage() {
                 onClick={pauseActiveTimer}
                 title="Pausar sesión"
                 aria-label="Pausar sesión"
-                className="w-[74px] h-[74px] rounded-full border border-[var(--amber)] bg-[var(--amber)] text-[var(--bg)] flex items-center justify-center cursor-pointer shadow-lg hover:brightness-110 transition-all"
+                className="w-[72px] h-[72px] sm:w-[74px] sm:h-[74px] rounded-full border border-[var(--amber)] bg-[var(--amber)] text-[#0d0a04] flex items-center justify-center cursor-pointer shadow-lg hover:brightness-110 transition-all"
               >
                 <Pause size={28} fill="currentColor" />
               </button>
@@ -438,7 +438,7 @@ export default function SessionPage() {
                 onClick={startTimer}
                 title={timer.status === 'paused' ? 'Reanudar sesión' : 'Iniciar misión'}
                 aria-label={timer.status === 'paused' ? 'Reanudar sesión' : 'Iniciar misión'}
-                className="w-[74px] h-[74px] rounded-full border border-[var(--accent)] bg-[var(--accent)] text-[var(--bg)] flex items-center justify-center cursor-pointer shadow-lg hover:brightness-110 transition-all"
+                className="w-[72px] h-[72px] sm:w-[74px] sm:h-[74px] rounded-full border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] flex items-center justify-center cursor-pointer shadow-lg hover:brightness-110 transition-all"
               >
                 <Play size={28} fill="currentColor" className="ml-0.5" />
               </button>

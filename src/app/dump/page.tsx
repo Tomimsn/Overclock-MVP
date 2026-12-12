@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Check, Compass, Pin, X } from 'lucide-react';
 import { HudHeader, Tag } from '@/components/ui/Primitives';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 type DumpFilter = 'all' | 'pinned' | 'explore' | 'completed';
 
@@ -22,7 +22,7 @@ export default function DumpPage() {
     toggleNoteExplore,
     toggleNoteComplete,
     deleteDumpNote,
-  } = useOverclock();
+  } = useOverclockData();
 
   const [input, setInput] = useState('');
   const [filter, setFilter] = useState<DumpFilter>('all');
@@ -58,7 +58,7 @@ export default function DumpPage() {
       />
 
       {/* Single submit handler — fixes BUG-09 duplicate Enter listener */}
-      <form onSubmit={handleSubmit} className="flex gap-2 mb-4">
+      <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2 mb-4">
         <input
           type="text"
           className="oc-input !text-[13px] tracking-wide"

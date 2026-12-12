@@ -4,11 +4,11 @@ import React, { useEffect } from 'react';
 import { Toast } from '@/components/ui/Primitives';
 import { AtmosphericEngine } from '@/components/visual-engine/AtmosphericEngine';
 import { BackgroundLayer } from '@/components/visual-engine/BackgroundLayer';
-import { OverclockProvider, useOverclock } from '@/state/OverclockContext';
+import { OverclockProvider, useOverclockData } from '@/state/OverclockContext';
 import { Sidebar } from './Sidebar';
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
-  const { toastMessage } = useOverclock();
+  const { toastMessage } = useOverclockData();
 
   useEffect(() => {
     if (

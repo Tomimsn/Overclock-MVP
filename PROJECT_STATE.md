@@ -1,17 +1,17 @@
 # OVERCLOCK — Project State
 
 **Last updated:** 2026-12-12
-**Current phase:** Complete — Migration + Background, Procedural Audio & Timer ETA Improvements Verified
+**Current phase:** Complete — Today's Overview, Performance Optimization, Responsive Polish & Token-Based Theme Overhaul Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has completed both the full migration from `legacy/overclock_exams.html` and the integrated **Custom Background System**, **Procedural Web Audio System**, and **Timer Estimated Completion Time** improvements.
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has completed the full migration, Background/Audio/Timer upgrades, and the **Today's Overview homepage**, **performance optimization**, **responsive polish**, and **centralized theme overhaul**.
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (9 test files, 50/50 tests passing, 0 unhandled errors)
+- **Unit & Integration Tests (`npm run test`):** PASS (12 test files, 62/62 tests passing)
 - **Production Build (`npm run build`):** PASS (10/10 static routes prerendered)
-- **Live Server Route Smoke Check:** PASS (`/`, `/session`, `/settings`, `/telemetry` returning HTTP 200 with global `BackgroundLayer` mounted)
+- **Live Server Route Smoke Check:** PASS (all core routes returning HTTP 200)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
 
 ## Stack
@@ -26,24 +26,24 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has c
 ## Architecture
 
 - `legacy/overclock_exams.html` — untouched behavioral reference (SHA-256 verified)
-- `src/domain/` — pure types, constants (including 12 verified wallpapers with fallback gradients and 5+5 procedural sound definitions), date/timezone engine, stats/telemetry derivations, achievements, timestamp timer state machine + 24h estimated completion time (`getEstimatedCompletionMs`, `formatTime24h`, `crossesMidnight`), exam status/countdown, Zod validation & backup merge
+- `src/domain/` — pure types, centralized token-driven themes (`themes.ts` — 18 dark & light themes, zero screen tint overlays), constants, date/timezone engine, stats/telemetry + Today's Overview derivations (`deriveDailyOverview`), achievements, timestamp timer state machine + 24h estimated completion time, exam status/countdown, Zod validation & backup merge
 - `src/storage/` — isolated `localStorage` repository (`oc_*` keys + write-through `oc_stats` legacy cache) + IndexedDB static image blob store (`background-db.ts` using `overclock_media_db` with safe in-memory fallback)
 - `src/services/` — Web Audio API procedural sound synthesizer (`ProceduralAudioEngine` with `DynamicsCompressorNode`, 5 gentle start sounds, 5 multi-layered completion alarms, optional alarm repeat & `stopAll()`) & quote rotator
-- `src/state/` — `OverclockContext` (hydrated domain state, global persistent timer with deduplicated completion handling, custom background Object URL lifecycle, audio preview/stop controls, and toast system)
-- `src/components/` — F1 tactical UI primitives, telemetry sidebar, global `BackgroundLayer` + atmospheric canvas engine, Chart.js telemetry visualizations with rich tooltips, live exam countdown, `TimerAudioPopover`, `AudioSettingsPanel`, and `BackgroundManager`
+- `src/state/` — Split `OverclockProvider` (`OverclockDataContext`, `TimerStatusContext`, `OverclockTimerContext`) isolating 1-second timer ticks from non-timer pages, charts, and visual layers, plus midnight-only `todayKey` rollovers
+- `src/components/` — F1 tactical UI primitives, memoized telemetry sidebar, global `BackgroundLayer` + lightweight structural `AtmosphericEngine` (zero color fog overlays), in-place updating theme-aware Chart.js visualizations, memoized visibility-aware `ExamCountdown`, `TimerAudioPopover`, `AudioSettingsPanel`, `BackgroundManager`, and `ThemeSelector`
 - `src/app/` — 8 App Router routes (`/`, `/session`, `/telemetry`, `/subjects`, `/dump`, `/calendar`, `/exams`, `/settings`) + `layout.tsx` + `globals.css`
 - `public/` — PWA `manifest.webmanifest`, `icon.svg`, `sw.js`
 
 ## Completed Features
 
-- [x] Dashboard / Home (`/`)
+- [x] Today's Overview Homepage (`/`) with daily study time, per-subject breakdown chart & tooltips, completed sessions & Pomodoro cycles, configurable daily goal & progress bar, daily session history, active streak, and upcoming exams
 - [x] Focus / Pomodoro Timer (`/session`) with Start, Pause, Resume, Reset Phase, Abort Cycle, Presets, Custom Sliders, Autostart, Centered 24h Estimated Completion Time (`[Bell] HH:MM`) with midnight rollover & Bell Quick-Audio Popover, Repeating Alarm Stop Control, Quotes, Global Persistent Wallpapers, and Quick Dump
-- [x] Telemetry (`/telemetry`) with corrected Monday–Sunday "Esta semana", informative Subject Distribution tooltip & legend, 52-week heatmap, 14-day trend, and sessions-by-subject chart
+- [x] Telemetry (`/telemetry`) with corrected Monday–Sunday "Esta semana", informative Subject Distribution tooltip & legend, 52-week heatmap, 14-day trend, and sessions-by-subject chart (theme-aware & in-place updating)
 - [x] Subjects (`/subjects`) with Create, Edit, Delete, and orphaned-reference handling
 - [x] Brain Dump (`/dump`) with filters, Pin, Explore, Complete, Delete, and XSS-safe rendering
 - [x] Calendar (`/calendar`) with month navigation, local-date boundaries, and day inspection
 - [x] Exams (`/exams`) with Upcoming, History, Notes, custom types, grade average, and IANA timezone-accurate countdowns
-- [x] Settings (`/settings`) with 10 F1 themes, working Animation/Glow toggles, Procedural Web Audio System (5 start sounds + 5 completion alarms, previews, volume, repeat, independent enable/disable, restore defaults), Custom Background Gallery (fixed built-in wallpapers, preview-before-apply, static image upload to IndexedDB, HTTPS URL probe & validation, delete & restore default, visual fallbacks), Custom Quotes, 8 reactive Achievements, Timezone selector, JSON Export, Zod-validated Import (Replace & Merge), and Stats Reset
+- [x] Settings (`/settings`) with 18 Token-Driven Themes (10 refined F1 + 2 Motorsport + 6 Studio/Atmospheric including Clean Light, zero screen tint overlays), Daily Study Goal config, working Animation/Glow toggles, Procedural Web Audio System, Custom Background Gallery, Custom Quotes, 8 reactive Achievements, Timezone selector, JSON Export, Zod-validated Import (Replace & Merge), and Stats Reset
 - [x] Atmospheric Visual Engine (canvas grid + visibility-aware particles + fog + vignette + scanline)
 - [x] Lightweight PWA (manifest, icon, static offline service worker)
 

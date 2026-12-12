@@ -6,6 +6,8 @@
  * subject distribution) are derived deterministically from sessions.
  */
 import {
+  DEFAULT_DAILY_GOAL_MINUTES,
+  DEFAULT_MAX_CYCLES,
   DELETED_SUBJECT_COLOR,
   NEUTRAL_COLOR,
   RANKS,
@@ -448,6 +450,130 @@ export function toLegacyStats(derived: DerivedTelemetry): LegacyStats {
     weekData: [...derived.weekly.days],
     heatmap: { ...derived.heatmap },
     sessionHistory: [],
+  };
+}
+
+export interface DailyOverviewStats {
+  /** Local calendar date key (`YYYY-MM-DD`). */
+  dateKey: string;
+  /** Total completed focus minutes today. */
+  totalMinutes: number;
+  /** Number of completed study/focus sessions today. */
+  completedSessions: number;
+  /** Number of completed full Pomodoro cycles today (`Math.floor(completedSessions / cyclesPerPomodoro)`). */
+  completedCycles: number;
+  /** Progress into the current incomplete Pomodoro cycle (`0 .. cyclesPerPomodoro - 1`). */
+  sessionsInCurrentCycle: number;
+  /** Configured focus blocks per full Pomodoro cycle (matches `settings.maxCycles`). */
+  cyclesPerPomodoro: number;
+  /** Average focus session duration today, or `null` when no sessions exist. */
+  avgSessionMinutes: number | null;
+  /** Configured daily study goal in minutes. */
+  dailyGoalMinutes: number;
+  /** Goal completion percentage (`0..100`, capped at 100 for progress bar). */
+  goalProgressPercent: number;
+  /** Uncapped percentage (can exceed 100 when user surpasses daily goal). */
+  goalRawPercent: number;
+  /** Remaining minutes to reach daily goal (`0` when reached). */
+  goalRemainingMinutes: number;
+  /** Surplus minutes beyond daily goal (`0` when not yet reached). */
+  goalSurplusMinutes: number;
+  /** Whether the configured daily goal has been met or exceeded. */
+  goalReached: boolean;
+  /** XP earned today (`totalMinutes * XP_PER_MINUTE`). */
+  xpToday: number;
+  /** Per-subject study breakdown strictly for today's completed sessions. */
+  subjectDistribution: SubjectDistributionSlice[];
+  /** Today's completed sessions sorted newest-first. */
+  todaySessions: Session[];
+}
+
+export interface DailyOverviewOptions {
+  referenceDate?: Date;
+  dailyGoalMinutes?: number;
+  cyclesPerPomodoro?: number;
+  timeZone?: string;
+}
+
+/**
+ * Derives a complete, single-source-of-truth daily summary for the user's
+ * current local calendar day from `sessions[]`.
+ *
+ * Consistency guarantees:
+ * - Uses the exact same `sessionDayKey(session, timeZone)` local-date attribution
+ *   as Telemetry (`deriveWeeklyBreakdown`, `deriveHeatmap`) and Calendar.
+ * - Counts only completed sessions with finite `minutes > 0`.
+ * - Never fabricates averages or breaks when unavailable.
+ * - Handles sessions crossing midnight cleanly via completion timestamp day key.
+ */
+export function deriveDailyOverview(
+  sessions: Session[],
+  subjects: Subject[],
+  options: DailyOverviewOptions = {},
+): DailyOverviewStats {
+  const referenceDate = options.referenceDate ?? new Date();
+  const timeZone = options.timeZone;
+  const dateKey = toDateKey(referenceDate, timeZone);
+  const cyclesPerPomodoro = Math.max(
+    1,
+    Math.round(options.cyclesPerPomodoro ?? DEFAULT_MAX_CYCLES),
+  );
+  const dailyGoalMinutes = Math.max(
+    15,
+    Math.round(options.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES),
+  );
+
+  const todaySessions: Session[] = [];
+  let totalMinutes = 0;
+
+  for (const s of sessions) {
+    if (!Number.isFinite(s.minutes) || s.minutes <= 0) continue;
+    if (sessionDayKey(s, timeZone) === dateKey) {
+      todaySessions.push(s);
+      totalMinutes += s.minutes;
+    }
+  }
+
+  // Sort newest-first by timestamp (fallback to array order)
+  const orderedToday = [...todaySessions].sort((a, b) => {
+    const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+    const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) {
+      return tb - ta;
+    }
+    return 0;
+  });
+
+  const completedSessions = orderedToday.length;
+  const completedCycles = Math.floor(completedSessions / cyclesPerPomodoro);
+  const sessionsInCurrentCycle = completedSessions % cyclesPerPomodoro;
+  const avgSessionMinutes =
+    completedSessions > 0 ? Math.round(totalMinutes / completedSessions) : null;
+  const goalRawPercent = Math.round((totalMinutes / dailyGoalMinutes) * 100);
+  const goalProgressPercent = Math.min(100, Math.max(0, goalRawPercent));
+  const goalRemainingMinutes = Math.max(0, dailyGoalMinutes - totalMinutes);
+  const goalSurplusMinutes = Math.max(0, totalMinutes - dailyGoalMinutes);
+  const goalReached = totalMinutes >= dailyGoalMinutes;
+  const xpToday = Math.round(totalMinutes) * XP_PER_MINUTE;
+  const subjectDistribution = deriveSubjectDistribution(orderedToday, subjects);
+
+  return {
+    dateKey,
+    totalMinutes,
+    completedSessions,
+    completedCycles,
+    sessionsInCurrentCycle,
+    cyclesPerPomodoro,
+    avgSessionMinutes,
+    dailyGoalMinutes,
+    goalProgressPercent,
+    goalRawPercent,
+    goalRemainingMinutes,
+    goalSurplusMinutes,
+    goalReached,
+    xpToday,
+    subjectDistribution,
+    todaySessions: orderedToday,
   };
 }
 

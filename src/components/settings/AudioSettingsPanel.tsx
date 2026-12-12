@@ -8,7 +8,7 @@ import {
   DEFAULT_AUDIO_SETTINGS,
   START_SOUNDS,
 } from '@/domain/constants';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 /**
  * Dedicated Procedural Audio System configuration panel in Settings.
@@ -22,7 +22,7 @@ export function AudioSettingsPanel() {
     previewStartSound,
     previewCompletionSound,
     restoreDefaultAudio,
-  } = useOverclock();
+  } = useOverclockData();
 
   const startEnabled = data.settings.startSoundEnabled ?? data.settings.soundEnabled;
   const completionEnabled = data.settings.completionSoundEnabled ?? data.settings.soundEnabled;

@@ -11,17 +11,25 @@ import React, {
 } from 'react';
 import { evaluateAchievements } from '@/domain/achievements';
 import {
+  applyThemeTokensToDocument,
   BACKGROUNDS,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_BACKGROUND_ID,
   DEFAULT_CUSTOM_FALLBACK_GRADIENT,
+  DEFAULT_DAILY_GOAL_MINUTES,
+  DEFAULT_MAX_CYCLES,
   DEFAULT_SETTINGS,
   resolveTheme,
-  THEMES,
 } from '@/domain/constants';
-import { resolveTimezone, toDateKey } from '@/domain/dates';
+import { parseDateKey, resolveTimezone, toDateKey } from '@/domain/dates';
 import { BACKUP_VERSION, mergeAppData, type ParsedBackup } from '@/domain/schemas';
-import { deriveAllStats, type DerivedTelemetry, toLegacyStats } from '@/domain/stats';
+import {
+  type DailyOverviewStats,
+  deriveAllStats,
+  deriveDailyOverview,
+  type DerivedTelemetry,
+  toLegacyStats,
+} from '@/domain/stats';
 import {
   abortTimerCycle,
   completeTimerPhase,
@@ -75,11 +83,18 @@ export interface BackgroundActionResult {
   error?: string;
 }
 
-export interface OverclockContextValue {
+/**
+ * Persistent domain data, derived stats, theme/background/audio settings, and CRUD actions.
+ * Deliberately isolated from `TimerContext` so 1-second timer ticks never re-render
+ * non-timer pages, charts, backgrounds, or the atmospheric canvas.
+ */
+export interface OverclockDataContextValue {
   hydrated: boolean;
+  todayKey: string;
   nowMs: number;
   data: AppData;
   telemetry: DerivedTelemetry;
+  dailyOverview: DailyOverviewStats;
   resolvedTimezone: string;
   // Toast
   toastMessage: string | null;
@@ -132,7 +147,10 @@ export interface OverclockContextValue {
   };
   applyImport: (backup: ParsedBackup, mode: 'replace' | 'merge') => void;
   resetStats: () => void;
-  // Timer
+}
+
+/** High-frequency Pomodoro timer state and controls. */
+export interface OverclockTimerContextValue {
   timer: TimerState;
   sessionObjective: string;
   setSessionObjective: (val: string) => void;
@@ -151,7 +169,17 @@ export interface OverclockContextValue {
   }) => void;
 }
 
-const OverclockContext = createContext<OverclockContextValue | null>(null);
+export type OverclockContextValue = OverclockDataContextValue & OverclockTimerContextValue;
+
+const OverclockDataContext = createContext<OverclockDataContextValue | null>(null);
+const OverclockTimerContext = createContext<OverclockTimerContextValue | null>(null);
+const TimerStatusContext = createContext<TimerState['status']>('idle');
+
+function dateFromKey(dateKey: string): Date {
+  const p = parseDateKey(dateKey);
+  if (!p) return new Date();
+  return new Date(p.year, p.month - 1, p.day, 12, 0, 0);
+}
 
 export function OverclockProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
@@ -160,7 +188,8 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   const [timer, setTimer] = useState<TimerState>(() => createInitialTimerState(DEFAULT_SETTINGS));
   const [sessionObjective, setSessionObjective] = useState('');
   const [currentQuote, setCurrentQuote] = useState('Iniciando sistema de enfoque');
-  const [todayTick, setTodayTick] = useState<number>(() => Date.now());
+  const [todayKey, setTodayKey] = useState<string>(() => toDateKey(new Date()));
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [alarmPlaying, setAlarmPlaying] = useState(false);
   const [resolvedBgUrls, setResolvedBgUrls] = useState<Record<string, string>>({});
   const [backgroundErrorId, setBackgroundErrorId] = useState<string | null>(null);
@@ -180,13 +209,17 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     timerRef.current = timer;
   }, [timer]);
 
-  // Revoke any created Object URLs, clear toast timer, and stop audio on unmount
+  // Revoke any created Object URLs, clear timers, and stop audio on unmount
   useEffect(() => {
     const urlsMap = objectUrlsRef.current;
     return () => {
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
+      }
+      if (autoStartTimerRef.current) {
+        clearTimeout(autoStartTimerRef.current);
+        autoStartTimerRef.current = null;
       }
       audioService.stopAll();
       Object.values(urlsMap).forEach((u) => {
@@ -207,7 +240,7 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     }, 3000);
   }, []);
 
-  // Load persisted data once on client mount (scheduled in microtask to avoid sync effect setState)
+  // Load persisted data once on client mount
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -217,8 +250,11 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       dataRef.current = loaded;
       const initialTimer = createInitialTimerState(loaded.settings);
       timerRef.current = initialTimer;
+      const currentDayKey = toDateKey(new Date());
       setData(loaded);
       setTimer(initialTimer);
+      setTodayKey(currentDayKey);
+      setNowMs(Date.now());
       setCurrentQuote(pickRandomQuote(loaded.settings.customQuotes));
       setHydrated(true);
     });
@@ -242,7 +278,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       const neededIds = new Set(uploadEntries.map((b) => b.id));
       let changed = false;
 
-      // Revoke stale object URLs for deleted backgrounds
       for (const existingId of Object.keys(objectUrlsRef.current)) {
         if (!neededIds.has(existingId)) {
           try {
@@ -255,7 +290,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Load missing blobs from IndexedDB
       for (const entry of uploadEntries) {
         if (objectUrlsRef.current[entry.id]) continue;
         const blob = await loadBackgroundBlob(entry.id);
@@ -277,9 +311,19 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrated, customBackgrounds]);
 
-  // Refresh reference clock every minute so midnight / week boundaries roll over cleanly
+  // Check for local calendar midnight rollover once per minute.
+  // Only updates `todayKey` when the actual date changes (at most once every 24h),
+  // preventing redundant full-history recalculations every minute.
   useEffect(() => {
-    const id = setInterval(() => setTodayTick(Date.now()), 60_000);
+    const id = setInterval(() => {
+      const now = new Date();
+      const nextKey = toDateKey(now);
+      setTodayKey((prev) => (prev === nextKey ? prev : nextKey));
+      // Keep `nowMs` refreshed every minute only when tab is visible for exam status boundaries
+      if (!document.hidden) {
+        setNowMs(now.getTime());
+      }
+    }, 60_000);
     return () => clearInterval(id);
   }, []);
 
@@ -288,18 +332,30 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     [data.settings.examTimezone],
   );
 
+  // Derived strictly from `sessions`, `subjects`, and `todayKey` (never recomputes on minute or timer ticks)
   const telemetry = useMemo(
-    () => deriveAllStats(data.sessions, data.subjects, new Date(todayTick), undefined),
-    [data.sessions, data.subjects, todayTick],
+    () => deriveAllStats(data.sessions, data.subjects, dateFromKey(todayKey), undefined),
+    [data.sessions, data.subjects, todayKey],
   );
 
-  // Sync theme, animations, and glow CSS attributes on <body>
+  const dailyGoalMinutes = data.settings.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES;
+  const maxCycles = data.settings.maxCycles ?? DEFAULT_MAX_CYCLES;
+
+  const dailyOverview = useMemo(
+    () =>
+      deriveDailyOverview(data.sessions, data.subjects, {
+        referenceDate: dateFromKey(todayKey),
+        dailyGoalMinutes,
+        cyclesPerPomodoro: maxCycles,
+      }),
+    [data.sessions, data.subjects, todayKey, dailyGoalMinutes, maxCycles],
+  );
+
+  // Sync centralized design-token CSS variables, animations, and glow attributes on document
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const themeDef = resolveTheme(data.settings.theme);
-    THEMES.forEach((t) => document.body.classList.remove(`theme-${t.key}`));
-    document.body.classList.add(`theme-${themeDef.key}`);
-    document.documentElement.style.setProperty('--accent', themeDef.accent);
+    applyThemeTokensToDocument(themeDef);
     document.body.dataset.animations = data.settings.animations ? 'on' : 'off';
     document.body.dataset.glow = data.settings.glow ? 'on' : 'off';
   }, [data.settings.theme, data.settings.animations, data.settings.glow]);
@@ -567,13 +623,15 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     (minutes: number, subjectId: string) => {
       if (!Number.isFinite(minutes) || minutes < 1) return;
       const now = new Date();
+      const dayKey = toDateKey(now);
       const newSession: Session = {
         id: Date.now(),
-        date: toDateKey(now),
+        date: dayKey,
         minutes: Math.round(minutes),
         subject: subjectId || '',
         timestamp: now.toISOString(),
       };
+      setTodayKey((prev) => (prev === dayKey ? prev : dayKey));
       setData((prev) => {
         const nextSessions = [...prev.sessions, newSession];
         getBrowserRepository().saveSessions(nextSessions, prev.subjects);
@@ -704,7 +762,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setData((prev) => {
       const merged: Settings = { ...prev.settings, ...patch };
-      // Keep legacy `soundEnabled` synced with granular audio toggles
       const startOn = merged.startSoundEnabled ?? merged.soundEnabled;
       const compOn = merged.completionSoundEnabled ?? merged.soundEnabled;
       merged.soundEnabled = Boolean(startOn || compOn);
@@ -760,16 +817,19 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     setAlarmPlaying(false);
   }, []);
 
-  const previewStartSound = useCallback((id?: StartSoundId) => {
-    audioService.stopAll();
-    setAlarmPlaying(false);
-    const { settings } = dataRef.current;
-    const soundId = id ?? settings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId;
-    const ok = audioService.playStart(soundId, settings.volume);
-    if (!ok && settings.volume <= 0.001) {
-      showToast('Volumen en 0%. Sube el volumen para escuchar.');
-    }
-  }, [showToast]);
+  const previewStartSound = useCallback(
+    (id?: StartSoundId) => {
+      audioService.stopAll();
+      setAlarmPlaying(false);
+      const { settings } = dataRef.current;
+      const soundId = id ?? settings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId;
+      const ok = audioService.playStart(soundId, settings.volume);
+      if (!ok && settings.volume <= 0.001) {
+        showToast('Volumen en 0%. Sube el volumen para escuchar.');
+      }
+    },
+    [showToast],
+  );
 
   const previewCompletionSound = useCallback(
     (id?: CompletionSoundId) => {
@@ -820,7 +880,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
 
   // --- TIMER ENGINE ---
   const startTimer = useCallback(() => {
-    // Always unlock AudioContext directly on user interaction & silence any ringing alarm
     audioService.unlock();
     audioService.stopAll();
     setAlarmPlaying(false);
@@ -837,7 +896,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     const isFreshStart = currentTimer.status === 'idle';
     const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
 
-    // Play start sound ONLY when a Pomodoro/phase freshly begins (not on resume from pause)
     if (isFreshStart && startOn) {
       audioService.playStart(
         settings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
@@ -854,7 +912,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     setTimer(next);
   }, [rotateQuote]);
 
-  // Pause NEVER plays sound
   const pauseActiveTimer = useCallback(() => {
     const next = pauseTimer(timerRef.current, Date.now());
     timerRef.current = next;
@@ -862,7 +919,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     showToast('Sesión en pausa.');
   }, [showToast]);
 
-  // Reset NEVER plays sound (silences active alarm if ringing)
   const resetCurrentPhase = useCallback(() => {
     audioService.stopAll();
     setAlarmPlaying(false);
@@ -876,7 +932,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     showToast('Fase reiniciada.');
   }, [showToast]);
 
-  // Abort NEVER plays sound (silences active alarm if ringing)
   const abortMission = useCallback(() => {
     audioService.stopAll();
     setAlarmPlaying(false);
@@ -935,8 +990,7 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  // Timestamp-driven tick loop — side-effects run OUTSIDE setState updater and are
-  // strictly deduplicated by `endTimeMs` to prevent double playback in React StrictMode.
+  // Timestamp-driven tick loop — isolated from OverclockDataContext
   useEffect(() => {
     if (timer.status !== 'running') return;
 
@@ -953,7 +1007,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Deduplication guard: never process the same phase endTimeMs twice
       const completionKey = current.endTimeMs;
       if (handledCompletionsRef.current.has(completionKey)) return;
       handledCompletionsRef.current.add(completionKey);
@@ -974,7 +1027,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // Completion audio: loud completion alarm for work phase; subtle chime for break end
       const completionOn = settings.completionSoundEnabled ?? settings.soundEnabled;
       const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
       if (current.phase === 'focus') {
@@ -1089,12 +1141,14 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     showToast('Estadísticas reiniciadas.');
   }, [showToast]);
 
-  const value = useMemo<OverclockContextValue>(
+  const dataValue = useMemo<OverclockDataContextValue>(
     () => ({
       hydrated,
-      nowMs: todayTick,
+      todayKey,
+      nowMs,
       data,
       telemetry,
+      dailyOverview,
       resolvedTimezone,
       toastMessage,
       showToast,
@@ -1134,6 +1188,58 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       buildExportPayload,
       applyImport,
       resetStats,
+    }),
+    [
+      hydrated,
+      todayKey,
+      nowMs,
+      data,
+      telemetry,
+      dailyOverview,
+      resolvedTimezone,
+      toastMessage,
+      showToast,
+      customBackgrounds,
+      resolvedBgUrls,
+      activeBackground,
+      backgroundErrorId,
+      reportBackgroundError,
+      selectBackground,
+      restoreDefaultBackground,
+      addUploadedBackground,
+      addUrlBackground,
+      deleteCustomBackground,
+      addSubject,
+      updateSubject,
+      deleteSubject,
+      recordManualOrCompletedSession,
+      addDumpNote,
+      toggleNotePin,
+      toggleNoteExplore,
+      toggleNoteComplete,
+      deleteDumpNote,
+      saveExam,
+      deleteExam,
+      addExamNote,
+      deleteExamNote,
+      updateSettings,
+      applyTheme,
+      addCustomQuote,
+      deleteCustomQuote,
+      alarmPlaying,
+      stopAlarm,
+      previewStartSound,
+      previewCompletionSound,
+      restoreDefaultAudio,
+      testSound,
+      buildExportPayload,
+      applyImport,
+      resetStats,
+    ],
+  );
+
+  const timerValue = useMemo<OverclockTimerContextValue>(
+    () => ({
       timer,
       sessionObjective,
       setSessionObjective,
@@ -1147,49 +1253,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       updateCustomDurations,
     }),
     [
-      hydrated,
-      todayTick,
-      data,
-      telemetry,
-      resolvedTimezone,
-      toastMessage,
-      showToast,
-      customBackgrounds,
-      resolvedBgUrls,
-      activeBackground,
-      backgroundErrorId,
-      reportBackgroundError,
-      selectBackground,
-      restoreDefaultBackground,
-      addUploadedBackground,
-      addUrlBackground,
-      deleteCustomBackground,
-      addSubject,
-      updateSubject,
-      deleteSubject,
-      recordManualOrCompletedSession,
-      addDumpNote,
-      toggleNotePin,
-      toggleNoteExplore,
-      toggleNoteComplete,
-      deleteDumpNote,
-      saveExam,
-      deleteExam,
-      addExamNote,
-      deleteExamNote,
-      updateSettings,
-      applyTheme,
-      addCustomQuote,
-      deleteCustomQuote,
-      alarmPlaying,
-      stopAlarm,
-      previewStartSound,
-      previewCompletionSound,
-      restoreDefaultAudio,
-      testSound,
-      buildExportPayload,
-      applyImport,
-      resetStats,
       timer,
       sessionObjective,
       currentQuote,
@@ -1203,13 +1266,43 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <OverclockContext.Provider value={value}>{children}</OverclockContext.Provider>;
+  return (
+    <OverclockDataContext.Provider value={dataValue}>
+      <TimerStatusContext.Provider value={timer.status}>
+        <OverclockTimerContext.Provider value={timerValue}>
+          {children}
+        </OverclockTimerContext.Provider>
+      </TimerStatusContext.Provider>
+    </OverclockDataContext.Provider>
+  );
 }
 
-export function useOverclock(): OverclockContextValue {
-  const ctx = useContext(OverclockContext);
+/** Subscribe only to persistent data, telemetry, daily overview, and settings (isolated from timer ticks). */
+export function useOverclockData(): OverclockDataContextValue {
+  const ctx = useContext(OverclockDataContext);
   if (!ctx) {
-    throw new Error('useOverclock must be used within an OverclockProvider');
+    throw new Error('useOverclockData must be used within an OverclockProvider');
   }
   return ctx;
+}
+
+/** Subscribe only to timer status transitions (`idle | running | paused`), ignoring per-second countdown ticks. */
+export function useTimerStatus(): TimerState['status'] {
+  return useContext(TimerStatusContext);
+}
+
+/** Subscribe to high-frequency timer countdown state and controls. */
+export function useOverclockTimer(): OverclockTimerContextValue {
+  const ctx = useContext(OverclockTimerContext);
+  if (!ctx) {
+    throw new Error('useOverclockTimer must be used within an OverclockProvider');
+  }
+  return ctx;
+}
+
+/** Combined hook preserved for backward compatibility and pages that need both data & timer. */
+export function useOverclock(): OverclockContextValue {
+  const data = useOverclockData();
+  const timer = useOverclockTimer();
+  return useMemo(() => ({ ...data, ...timer }), [data, timer]);
 }

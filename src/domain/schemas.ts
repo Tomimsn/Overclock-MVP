@@ -4,7 +4,9 @@
 import { z } from 'zod';
 import {
   BACKGROUNDS,
+  DAILY_GOAL_LIMITS,
   DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_DAILY_GOAL_MINUTES,
   DEFAULT_MAX_CYCLES,
   DEFAULT_SETTINGS,
   DEFAULT_SUBJECT_ICON,
@@ -136,6 +138,12 @@ export const settingsSchema = z
     lastSubject: z.string().optional(),
     examTimezone: z.string().optional(),
     maxCycles: z.number().int().min(1).max(10).optional(),
+    dailyGoalMinutes: z
+      .number()
+      .finite()
+      .min(DAILY_GOAL_LIMITS.min)
+      .max(DAILY_GOAL_LIMITS.max)
+      .optional(),
   })
   .passthrough();
 
@@ -193,6 +201,10 @@ export function normalizeSettings(raw: unknown): Settings {
     lastSubject: input.lastSubject ?? DEFAULT_SETTINGS.lastSubject,
     examTimezone: input.examTimezone ?? DEFAULT_SETTINGS.examTimezone,
     maxCycles: input.maxCycles ?? DEFAULT_MAX_CYCLES,
+    dailyGoalMinutes:
+      input.dailyGoalMinutes !== undefined
+        ? Math.round(input.dailyGoalMinutes)
+        : DEFAULT_DAILY_GOAL_MINUTES,
   };
 }
 

@@ -12,7 +12,7 @@ import {
   resolveExamStatus,
 } from '@/domain/exams';
 import type { Exam, ExamStatus } from '@/domain/types';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 type ExamTab = 'upcoming' | 'history' | 'notes';
 
@@ -26,7 +26,7 @@ export default function ExamsPage() {
     addExamNote,
     deleteExamNote,
     showToast,
-  } = useOverclock();
+  } = useOverclockData();
 
   const [activeTab, setActiveTab] = useState<ExamTab>('upcoming');
 
@@ -143,8 +143,8 @@ export default function ExamsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-4 items-start">
         {/* Left column: tabs + lists */}
-        <div>
-          <div className="flex border-b border-[var(--border)] mb-4">
+        <div className="min-w-0">
+          <div className="flex border-b border-[var(--border)] mb-4 overflow-x-auto">
             {(
               [
                 { id: 'upcoming', label: `PRÓXIMOS (${upcoming.length})` },
@@ -156,7 +156,7 @@ export default function ExamsPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 py-2 font-hud text-[11px] font-bold tracking-[1.5px] uppercase border-b-2 -mb-px cursor-pointer transition-colors ${
+                className={`px-3 sm:px-3.5 py-2 font-hud text-[11px] font-bold tracking-[1.5px] uppercase border-b-2 -mb-px cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === tab.id
                     ? 'text-[var(--accent)] border-[var(--accent)]'
                     : 'text-[var(--text3)] border-transparent hover:text-[var(--text2)]'
@@ -182,8 +182,8 @@ export default function ExamsPage() {
                   return (
                     <div
                       key={exam.id}
-                      className={`rounded-[2px] border border-[var(--border)] bg-[var(--bg2)] p-3.5 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start hover:border-[var(--border2)] transition-colors ${
-                        resolved === 'today-state' ? 'bg-[rgba(255,128,0,0.04)]' : ''
+                      className={`rounded-[4px] border border-[var(--border)] bg-[var(--bg2)] p-3.5 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start hover:border-[var(--border2)] transition-colors ${
+                        resolved === 'today-state' ? 'bg-[var(--amber-glow)]' : ''
                       }`}
                       style={{ borderLeft: `2px solid ${meta.color}` }}
                     >
@@ -295,7 +295,7 @@ export default function ExamsPage() {
                     return (
                       <div
                         key={exam.id}
-                        className="rounded-[2px] border border-[var(--border)] bg-[var(--bg2)] p-3.5 grid grid-cols-[1fr_auto] gap-3 items-start"
+                        className="rounded-[4px] border border-[var(--border)] bg-[var(--bg2)] p-3.5 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start"
                         style={{ borderLeft: `2px solid ${meta.color}` }}
                       >
                         <div className="min-w-0">

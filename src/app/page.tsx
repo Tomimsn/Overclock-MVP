@@ -1,173 +1,406 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Play, Zap } from 'lucide-react';
+import {
+  Activity,
+  CheckCircle2,
+  Clock,
+  Play,
+  SlidersHorizontal,
+  Target,
+  Zap,
+} from 'lucide-react';
 import { SubjectDistributionChart } from '@/components/charts/TelemetryCharts';
 import { ExamCountdown } from '@/components/exams/ExamCountdown';
-import { HudHeader, Panel, ProgressBar, StatCard } from '@/components/ui/Primitives';
-import { DAY_NAMES, MONTH_NAMES, WEEKDAY_LETTER } from '@/domain/constants';
-import { formatDuration, sessionDayKey } from '@/domain/dates';
+import { HudHeader, Panel, ProgressBar, StatCard, Tag } from '@/components/ui/Primitives';
+import {
+  DAILY_GOAL_LIMITS,
+  DAILY_GOAL_PRESETS,
+  DAY_NAMES,
+  MONTH_NAMES,
+  resolveTheme,
+} from '@/domain/constants';
+import { formatDuration, parseDateKey } from '@/domain/dates';
 import { getUpcomingExams, resolveExamStatus } from '@/domain/exams';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData, useTimerStatus } from '@/state/OverclockContext';
 
+/**
+ * Today's Overview ("Resumen de Hoy") — Primary Homepage for OVERCLOCK.
+ *
+ * - Single source of truth: derives all daily metrics from `dailyOverview`
+ *   (computed from `sessions[]` using the user's local calendar day).
+ * - Updates reactively whenever a session completes (zero manual refresh).
+ * - Isolated from per-second timer ticks via `useOverclockData()` + `useTimerStatus()`.
+ */
 export default function HomePage() {
-  const { hydrated, nowMs, data, telemetry, resolvedTimezone } = useOverclock();
+  const {
+    hydrated,
+    todayKey,
+    nowMs,
+    data,
+    telemetry,
+    dailyOverview,
+    resolvedTimezone,
+    updateSettings,
+    showToast,
+  } = useOverclockData();
+  const timerStatus = useTimerStatus();
 
-  const now = new Date(nowMs);
-  const dateSubtitle = hydrated
-    ? `${DAY_NAMES[now.getDay()].toUpperCase()}, ${now.getDate()} ${MONTH_NAMES[now.getMonth()].toUpperCase()} — SISTEMA LISTO`
-    : 'CARGANDO TELEMETRÍA...';
+  const [editingGoal, setEditingGoal] = useState(false);
+  const [customGoalInput, setCustomGoalInput] = useState('');
 
-  const maxWeekDay = Math.max(...telemetry.weekly.days, 1);
-  const recentSessions = [...data.sessions].reverse().slice(0, 5);
-  const subjectById = new Map(data.subjects.map((s) => [s.id, s]));
-  const upcomingExams = hydrated
-    ? getUpcomingExams(data.exams, nowMs, resolvedTimezone).slice(0, 3)
-    : [];
+  const theme = useMemo(() => resolveTheme(data.settings.theme), [data.settings.theme]);
+
+  const dateSubtitle = useMemo(() => {
+    if (!hydrated) return 'CARGANDO TELEMETRÍA DIARIA...';
+    const parts = parseDateKey(todayKey);
+    if (!parts) return 'RESUMEN DEL DÍA';
+    const dt = new Date(parts.year, parts.month - 1, parts.day, 12, 0, 0);
+    return `${DAY_NAMES[dt.getDay()].toUpperCase()}, ${parts.day} ${MONTH_NAMES[parts.month - 1].toUpperCase()} — TODAY'S OVERVIEW`;
+  }, [hydrated, todayKey]);
+
+  const subjectById = useMemo(
+    () => new Map(data.subjects.map((s) => [s.id, s])),
+    [data.subjects],
+  );
+
+  const upcomingExams = useMemo(
+    () => (hydrated ? getUpcomingExams(data.exams, nowMs, resolvedTimezone).slice(0, 3) : []),
+    [hydrated, data.exams, nowMs, resolvedTimezone],
+  );
+
+  const handleApplyGoal = (minutes: number) => {
+    const clamped = Math.max(
+      DAILY_GOAL_LIMITS.min,
+      Math.min(DAILY_GOAL_LIMITS.max, Math.round(minutes)),
+    );
+    updateSettings({ dailyGoalMinutes: clamped });
+    showToast(`Meta diaria actualizada: ${formatDuration(clamped, true)}`);
+    setEditingGoal(false);
+    setCustomGoalInput('');
+  };
+
+  const handleCustomGoalSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number.parseInt(customGoalInput, 10);
+    if (!Number.isFinite(parsed) || parsed < DAILY_GOAL_LIMITS.min || parsed > DAILY_GOAL_LIMITS.max) {
+      showToast(
+        `Ingresa entre ${DAILY_GOAL_LIMITS.min} y ${DAILY_GOAL_LIMITS.max} minutos.`,
+      );
+      return;
+    }
+    handleApplyGoal(parsed);
+  };
+
+  const ctaLabel =
+    timerStatus === 'running'
+      ? 'SESIÓN EN CURSO'
+      : timerStatus === 'paused'
+        ? 'REANUDAR SESIÓN'
+        : 'INICIAR SESIÓN';
+
+  const hasActivityToday = dailyOverview.completedSessions > 0;
 
   return (
-    <div className="max-w-[1360px] mx-auto">
+    <div className="max-w-[1320px] mx-auto space-y-5">
       <HudHeader
-        title="CENTRO DE"
-        accent="MANDO"
+        title="RESUMEN"
+        accent="DE HOY"
         subtitle={dateSubtitle}
         right={
           <>
-            <div className="flex items-center gap-2 rounded-[2px] border border-[var(--border)] border-l-2 border-l-[var(--amber)] px-3 py-1.5 bg-gradient-to-r from-[var(--bg3)] to-transparent">
-              <Zap size={16} className="text-[var(--amber)]" />
-              <span className="font-hud text-[17px] font-bold text-[var(--amber)]">
+            <div
+              className="flex items-center gap-2 rounded-[3px] border border-[var(--border)] border-l-2 border-l-[var(--amber)] px-3 py-1.5 bg-[var(--bg2)]"
+              title={`Récord histórico: ${telemetry.streaks.longestStreak} días`}
+            >
+              <Zap size={15} className="text-[var(--amber)] shrink-0" />
+              <span className="font-hud text-[17px] font-bold text-[var(--amber)] tabular-nums">
                 {telemetry.streaks.currentStreak}
               </span>
-              <span className="font-mono-oc text-[10px] text-[var(--text3)]">DÍAS DE RACHA</span>
+              <span className="font-mono-oc text-[10px] text-[var(--text3)] whitespace-nowrap">
+                DÍAS DE RACHA
+              </span>
             </div>
             <Link href="/session" className="oc-btn oc-btn-primary">
               <Play size={13} fill="currentColor" />
-              INICIAR SESIÓN
+              {ctaLabel}
             </Link>
           </>
         }
       />
 
-      {/* Primary Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-5">
-        <StatCard value={formatDuration(telemetry.totalMinutes)} label="ENFOQUE TOTAL" />
-        <StatCard value={telemetry.totalSessions} label="SESIONES" />
-        <StatCard value={telemetry.progression.focusScore} label="PUNTUACIÓN" />
-        <StatCard value={telemetry.progression.level} label="NIVEL" />
-      </div>
+      {/* Row 1: Primary Daily KPIs */}
+      <section aria-label="Estadísticas del día" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatCard
+          value={formatDuration(dailyOverview.totalMinutes)}
+          label="ENFOQUE HOY"
+          sub={`+${dailyOverview.xpToday} XP ganados hoy`}
+        />
+        <StatCard
+          value={dailyOverview.completedSessions}
+          label="SESIONES HOY"
+          sub={
+            dailyOverview.avgSessionMinutes !== null
+              ? `Promedio: ${dailyOverview.avgSessionMinutes}m por sesión`
+              : 'Sin sesiones completadas hoy'
+          }
+        />
+        <StatCard
+          value={dailyOverview.completedCycles}
+          label="CICLOS POMODORO"
+          sub={`${dailyOverview.sessionsInCurrentCycle}/${dailyOverview.cyclesPerPomodoro} bloques del ciclo actual`}
+        />
+        <StatCard
+          value={`${dailyOverview.goalProgressPercent}%`}
+          label="META DIARIA"
+          sub={
+            dailyOverview.goalReached
+              ? dailyOverview.goalSurplusMinutes > 0
+                ? `Cumplida (+${formatDuration(dailyOverview.goalSurplusMinutes, true)} extra)`
+                : '¡Meta diaria cumplida!'
+              : `Faltan ${formatDuration(dailyOverview.goalRemainingMinutes, true)}`
+          }
+        />
+      </section>
 
-      {/* Momentum + Rank */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 mb-5">
+      {/* Row 2: Daily Goal Progress & Pomodoro Cycle Strip */}
+      <Panel
+        title="PROGRESO DE META DIARIA"
+        action={
+          <div className="flex items-center gap-2">
+            {dailyOverview.goalReached ? (
+              <Tag variant="green">
+                <CheckCircle2 size={11} />
+                OBJETIVO CUMPLIDO
+              </Tag>
+            ) : (
+              <Tag variant="default">
+                <Target size={11} />
+                META: {formatDuration(dailyOverview.dailyGoalMinutes, true)}
+              </Tag>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setEditingGoal((prev) => !prev);
+                setCustomGoalInput(String(dailyOverview.dailyGoalMinutes));
+              }}
+              aria-expanded={editingGoal}
+              aria-label="Configurar meta diaria"
+              className="oc-btn oc-btn-ghost !py-1 !px-2 !min-h-[28px] !text-[10px]"
+            >
+              <SlidersHorizontal size={12} />
+              AJUSTAR
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span
+                className="font-hud text-[26px] sm:text-[30px] font-black text-[var(--text)] leading-none tabular-nums"
+                data-testid="daily-studied-time"
+              >
+                {formatDuration(dailyOverview.totalMinutes)}
+              </span>
+              <span className="font-mono-oc text-[11px] text-[var(--text3)]">
+                de {formatDuration(dailyOverview.dailyGoalMinutes)} objetivo diario
+              </span>
+            </div>
+
+            <div className="font-mono-oc text-[11px] text-[var(--text2)] tabular-nums">
+              {dailyOverview.goalReached ? (
+                <span className="text-[var(--green)] font-semibold">
+                  {dailyOverview.goalRawPercent}% completado
+                  {dailyOverview.goalSurplusMinutes > 0
+                    ? ` · +${formatDuration(dailyOverview.goalSurplusMinutes, true)} extra`
+                    : ''}
+                </span>
+              ) : (
+                <span>
+                  Restan{' '}
+                  <strong className="text-[var(--text)]">
+                    {formatDuration(dailyOverview.goalRemainingMinutes)}
+                  </strong>{' '}
+                  ({dailyOverview.goalProgressPercent}%)
+                </span>
+              )}
+            </div>
+          </div>
+
+          <ProgressBar
+            percent={dailyOverview.goalProgressPercent}
+            color={dailyOverview.goalReached ? 'var(--green)' : undefined}
+            className="!h-[7px] !rounded-[2px]"
+          />
+
+          {/* Current Pomodoro Cycle Block Indicator */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2">
+              <span className="oc-label">CICLO ACTUAL</span>
+              <div
+                className="flex items-center gap-1"
+                aria-label={`${dailyOverview.sessionsInCurrentCycle} de ${dailyOverview.cyclesPerPomodoro} bloques en el ciclo actual`}
+              >
+                {Array.from({ length: dailyOverview.cyclesPerPomodoro }).map((_, idx) => {
+                  const filled = idx < dailyOverview.sessionsInCurrentCycle;
+                  return (
+                    <span
+                      key={idx}
+                      className="w-5 h-1.5 rounded-[1px] border transition-colors"
+                      style={{
+                        backgroundColor: filled ? 'var(--accent)' : 'var(--bg4)',
+                        borderColor: filled ? 'var(--accent)' : 'var(--border2)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              <span className="font-mono-oc text-[10px] text-[var(--text3)] tabular-nums">
+                {dailyOverview.sessionsInCurrentCycle}/{dailyOverview.cyclesPerPomodoro} sesiones
+                {dailyOverview.completedCycles > 0
+                  ? ` · ${dailyOverview.completedCycles} ${dailyOverview.completedCycles === 1 ? 'ciclo completo' : 'ciclos completos'}`
+                  : ''}
+              </span>
+            </div>
+
+            <Link
+              href="/telemetry"
+              className="inline-flex items-center gap-1.5 font-hud text-[11px] font-bold tracking-[1.5px] uppercase text-[var(--text2)] hover:text-[var(--accent)] transition-colors"
+            >
+              <Activity size={13} />
+              TELEMETRÍA HISTÓRICA →
+            </Link>
+          </div>
+
+          {/* Inline Daily Goal Quick Editor */}
+          {editingGoal && (
+            <div className="mt-2 pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="oc-label mr-1">PREAJUSTES:</span>
+                {DAILY_GOAL_PRESETS.map((mins) => {
+                  const active = dailyOverview.dailyGoalMinutes === mins;
+                  return (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => handleApplyGoal(mins)}
+                      className={`px-2.5 py-1 rounded-[3px] border font-mono-oc text-[11px] cursor-pointer transition-colors ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)] font-semibold'
+                          : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
+                      }`}
+                    >
+                      {formatDuration(mins, true)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form onSubmit={handleCustomGoalSubmit} className="flex items-center gap-1.5">
+                <label htmlFor="daily-goal-minutes-input" className="oc-label sr-only">
+                  Meta diaria en minutos
+                </label>
+                <input
+                  id="daily-goal-minutes-input"
+                  type="number"
+                  min={DAILY_GOAL_LIMITS.min}
+                  max={DAILY_GOAL_LIMITS.max}
+                  step={5}
+                  value={customGoalInput}
+                  onChange={(e) => setCustomGoalInput(e.target.value)}
+                  className="oc-input !w-[92px] !py-1 !min-h-[30px]"
+                  placeholder="min"
+                />
+                <span className="font-mono-oc text-[10px] text-[var(--text3)]">min</span>
+                <button
+                  type="submit"
+                  className="oc-btn oc-btn-primary !py-1 !px-2.5 !min-h-[30px] !text-[10px]"
+                >
+                  GUARDAR
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      </Panel>
+
+      {/* Row 3: Today's Study Time by Subject + Today's Session History */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel
-          title="IMPULSO DE ENFOQUE"
+          title="ESTUDIO POR MATERIA HOY"
           action={
-            <span className="font-mono-oc text-[9px] text-[var(--text3)] tracking-wider">
-              SEMANA {telemetry.weekly.startKey.slice(5)} → {telemetry.weekly.endKey.slice(5)}
+            hasActivityToday ? (
+              <span className="font-mono-oc text-[10px] text-[var(--text3)]">
+                {dailyOverview.subjectDistribution.length}{' '}
+                {dailyOverview.subjectDistribution.length === 1 ? 'materia' : 'materias'}
+              </span>
+            ) : undefined
+          }
+        >
+          <SubjectDistributionChart
+            slices={dailyOverview.subjectDistribution}
+            variant="doughnut"
+            height={195}
+            animations={data.settings.animations}
+            themeTokens={theme.tokens}
+            emptyTitle="Aún no registraste estudio hoy."
+            emptySub="Completa tu primera sesión de enfoque para ver el desglose real por materia."
+          />
+        </Panel>
+
+        <Panel
+          title="SESIONES DE HOY"
+          action={
+            <span className="font-mono-oc text-[10px] text-[var(--text3)]">
+              {dailyOverview.completedSessions}{' '}
+              {dailyOverview.completedSessions === 1 ? 'sesión' : 'sesiones'} ·{' '}
+              {dailyOverview.completedCycles}{' '}
+              {dailyOverview.completedCycles === 1 ? 'ciclo' : 'ciclos'}
             </span>
           }
         >
-          <div className="oc-label mb-2">IMPULSO {telemetry.progression.momentum}/10</div>
-          <div className="flex items-center gap-1">
-            {Array.from({ length: 10 }).map((_, idx) => {
-              const filled = idx < telemetry.progression.momentum;
-              return (
-                <div
-                  key={idx}
-                  className="h-1.5 flex-1 border transition-colors duration-300"
-                  style={{
-                    backgroundColor: filled ? 'var(--accent)' : 'var(--bg4)',
-                    borderColor: filled ? 'var(--accent)' : 'var(--border)',
-                    boxShadow: filled ? '0 0 6px var(--accent-glow)' : undefined,
-                  }}
-                />
-              );
-            })}
-          </div>
-
-          <div className="flex items-end gap-1 h-[52px] mt-4">
-            {telemetry.weekly.days.map((mins, idx) => {
-              const barH = Math.max(4, Math.round((mins / maxWeekDay) * 48));
-              return (
-                <div
-                  key={WEEKDAY_LETTER[idx]}
-                  className="flex-1 border-t transition-all duration-500"
-                  style={{
-                    height: `${barH}px`,
-                    backgroundColor: mins > 0 ? 'var(--accent)' : 'var(--bg4)',
-                    borderColor: mins > 0 ? 'var(--accent)' : 'var(--border)',
-                    opacity: mins > 0 ? 0.85 : 1,
-                  }}
-                  title={`${telemetry.weekly.dayKeys[idx]}: ${formatDuration(mins)}`}
-                />
-              );
-            })}
-          </div>
-          <div className="flex justify-between mt-1.5 px-1">
-            {WEEKDAY_LETTER.map((l) => (
-              <span key={l} className="font-mono-oc text-[9px] text-[var(--text3)]">
-                {l}
-              </span>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title="RANGO Y PROGRESIÓN">
-          <div className="flex items-center gap-3 rounded-[2px] border border-[var(--border)] border-l-2 border-l-[var(--accent)] bg-gradient-to-r from-[var(--surface2)] to-transparent px-4 py-3 mb-3">
-            <div className="font-hud text-[24px] font-black text-[var(--accent)] leading-none">
-              {telemetry.progression.rank.initial}
+          {!hasActivityToday ? (
+            <div className="flex flex-col items-center justify-center text-center py-9 px-4">
+              <Clock size={22} className="text-[var(--text3)] mb-2 opacity-70" />
+              <p className="font-mono-oc text-[12px] text-[var(--text2)]">
+                Todavía no completaste sesiones hoy.
+              </p>
+              <p className="font-mono-oc text-[11px] text-[var(--text3)] mt-1 max-w-[300px]">
+                Lanza un bloque Pomodoro y tu progreso diario aparecerá aquí al instante.
+              </p>
+              <Link href="/session" className="oc-btn oc-btn-outline mt-4 !text-[11px]">
+                <Play size={12} fill="currentColor" />
+                EMPEZAR AHORA
+              </Link>
             </div>
-            <div>
-              <div className="font-hud text-[13px] font-extrabold tracking-[2px] text-[var(--text)]">
-                {telemetry.progression.rank.name}
-              </div>
-              <div className="font-mono-oc text-[10px] text-[var(--text3)] mt-0.5">
-                {telemetry.progression.xp} XP TOTAL
-              </div>
-            </div>
-          </div>
-
-          <div className="oc-label mb-1.5">PROGRESO DE XP</div>
-          <ProgressBar percent={telemetry.progression.progressPercent} />
-          <div className="flex justify-between mt-2 font-mono-oc text-[11px] text-[var(--text3)]">
-            <span>{telemetry.progression.xp} XP</span>
-            <span>{telemetry.progression.nextThreshold} XP</span>
-          </div>
-        </Panel>
-      </div>
-
-      {/* Recent Sessions + Subject Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 mb-5">
-        <Panel title="SESIONES RECIENTES">
-          {recentSessions.length === 0 ? (
-            <p className="font-mono-oc text-[12px] text-[var(--text3)] text-center py-8">
-              Sin sesiones aún. ¡Lanza tu primera sesión!
-            </p>
           ) : (
-            <div className="divide-y divide-[var(--border)]">
-              {recentSessions.map((s) => {
+            <div className="divide-y divide-[var(--border)] max-h-[240px] overflow-y-auto pr-1">
+              {dailyOverview.todaySessions.map((s) => {
                 const subj = s.subject ? subjectById.get(s.subject) : undefined;
-                const color = subj ? subj.color : s.subject ? '#475569' : 'var(--accent)';
+                const color = subj ? subj.color : s.subject ? '#64748b' : 'var(--accent)';
                 const name = subj
                   ? subj.name
                   : s.subject
                     ? 'Materia eliminada'
-                    : 'Sin Materia';
-                const day = sessionDayKey(s);
+                    : 'Sin materia';
                 const timeStr = s.timestamp
                   ? new Date(s.timestamp).toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',
+                      hour12: false,
                     })
                   : '';
 
                 return (
                   <div
                     key={`${s.id}-${s.timestamp}`}
-                    className="flex items-center gap-3 py-2.5 hover:bg-[var(--surface)] transition-colors px-1"
+                    className="flex items-center gap-3 py-2.5 hover:bg-[var(--surface)] transition-colors px-1.5 rounded-[2px]"
                   >
                     <span
-                      className="w-[3px] h-3.5 shrink-0"
+                      className="w-[3px] h-4 rounded-[1px] shrink-0"
                       style={{ backgroundColor: color }}
                     />
                     <div className="flex-1 min-w-0">
@@ -175,11 +408,10 @@ export default function HomePage() {
                         {name}
                       </div>
                       <div className="font-mono-oc text-[10px] text-[var(--text3)]">
-                        {day}
-                        {timeStr ? ` · ${timeStr}` : ''}
+                        Bloque de enfoque{timeStr ? ` · ${timeStr}` : ''}
                       </div>
                     </div>
-                    <div className="font-hud text-[14px] font-bold text-[var(--text2)] shrink-0">
+                    <div className="font-hud text-[15px] font-bold text-[var(--text)] shrink-0 tabular-nums">
                       {formatDuration(s.minutes, true)}
                     </div>
                   </div>
@@ -188,37 +420,28 @@ export default function HomePage() {
             </div>
           )}
         </Panel>
-
-        <Panel title="DISTRIBUCIÓN POR MATERIA">
-          <SubjectDistributionChart
-            slices={telemetry.subjectDistribution}
-            variant="doughnut"
-            height={185}
-            animations={data.settings.animations}
-          />
-        </Panel>
       </div>
 
-      {/* Upcoming Exams Widget */}
-      <section className="mt-4">
+      {/* Row 4: Upcoming Exams Strip */}
+      <section aria-label="Próximos exámenes">
         <div className="flex items-center justify-between mb-2.5">
-          <div className="flex items-center gap-2 font-hud text-[10px] font-extrabold tracking-[3px] text-[var(--text2)] uppercase">
+          <div className="flex items-center gap-2 font-hud text-[11px] font-extrabold tracking-[2.5px] text-[var(--text2)] uppercase">
             <span className="oc-pulse-red" />
             PRÓXIMOS EXÁMENES
           </div>
-          <Link href="/exams" className="oc-btn oc-btn-ghost text-[10px] py-1 px-2.5">
+          <Link href="/exams" className="oc-btn oc-btn-ghost !text-[10px] !py-1 !px-2.5 !min-h-[28px]">
             VER TODOS →
           </Link>
         </div>
 
         {upcomingExams.length === 0 ? (
-          <div className="oc-panel text-center py-6 font-mono-oc text-[11px] text-[var(--text3)]">
+          <div className="oc-panel text-center py-5 font-mono-oc text-[11px] text-[var(--text3)]">
             Sin exámenes próximos —{' '}
             <Link
               href="/exams"
               className="text-[var(--accent)] hover:underline font-hud tracking-widest uppercase ml-1"
             >
-              CREAR EXAMEN →
+              AGENDAR EXAMEN →
             </Link>
           </div>
         ) : (
@@ -231,33 +454,30 @@ export default function HomePage() {
                 <Link
                   key={exam.id}
                   href="/exams"
-                  className={`flex flex-wrap items-center justify-between gap-4 rounded-[2px] border border-[var(--border)] bg-[var(--bg2)] px-3.5 py-3 hover:border-[var(--border2)] transition-colors ${
-                    status === 'today-state' ? 'bg-[rgba(255,128,0,0.04)]' : ''
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg2)] px-3.5 py-3 hover:border-[var(--border2)] transition-colors ${
+                    status === 'today-state' ? 'bg-[var(--amber-glow)]' : ''
                   }`}
-                  style={{ borderLeft: `2px solid ${color}` }}
+                  style={{ borderLeft: `3px solid ${color}` }}
                 >
                   <div className="min-w-0 flex-1">
-                    <span
-                      className="inline-flex items-center px-1.5 py-0.5 rounded-[2px] border font-hud text-[9px] font-extrabold tracking-[1.5px] uppercase mb-1"
-                      style={{ color, borderColor: `${color}55` }}
-                    >
-                      {exam.type}
-                    </span>
-                    <div className="font-hud text-[15px] font-extrabold text-[var(--text)] truncate">
-                      {exam.title}
+                    <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                      <span
+                        className="inline-flex items-center px-1.5 py-0.5 rounded-[2px] border font-hud text-[9px] font-extrabold tracking-[1.5px] uppercase"
+                        style={{ color, borderColor: `${color}55` }}
+                      >
+                        {exam.type}
+                      </span>
+                      <span className="font-hud text-[15px] font-extrabold text-[var(--text)] truncate">
+                        {exam.title}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-3 mt-1 font-mono-oc text-[10px] text-[var(--text3)]">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 font-mono-oc text-[10px] text-[var(--text3)]">
                       <span>
                         {exam.date}
                         {exam.time ? ` · ${exam.time}` : ''}
                       </span>
                       <span style={{ color }}>{subj?.name || '—'}</span>
                     </div>
-                    {exam.desc && (
-                      <div className="font-mono-oc text-[11px] text-[var(--text3)] mt-1 truncate max-w-[380px]">
-                        {exam.desc}
-                      </div>
-                    )}
                   </div>
                   <ExamCountdown exam={exam} timezone={resolvedTimezone} />
                 </Link>

@@ -6,10 +6,11 @@ import { HudHeader, Modal, ProgressBar } from '@/components/ui/Primitives';
 import { SUBJECT_COLORS, SUBJECT_ICONS } from '@/domain/constants';
 import { formatDuration } from '@/domain/dates';
 import type { Subject } from '@/domain/types';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 export default function SubjectsPage() {
-  const { data, telemetry, addSubject, updateSubject, deleteSubject, showToast } = useOverclock();
+  const { data, telemetry, addSubject, updateSubject, deleteSubject, showToast } =
+    useOverclockData();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -106,7 +107,7 @@ export default function SubjectsPage() {
                     onClick={() => openEdit(subj)}
                     title="Editar materia"
                     aria-label={`Editar ${subj.name}`}
-                    className="p-1.5 text-[var(--text3)] hover:text-[var(--text)] hover:bg-[var(--surface2)] rounded-[2px] cursor-pointer"
+                    className="p-2 text-[var(--text3)] hover:text-[var(--text)] hover:bg-[var(--surface2)] rounded-[2px] cursor-pointer"
                   >
                     <Pencil size={14} />
                   </button>
@@ -115,7 +116,7 @@ export default function SubjectsPage() {
                     onClick={() => setPendingDelete(subj)}
                     title="Eliminar materia"
                     aria-label={`Eliminar ${subj.name}`}
-                    className="p-1.5 text-[var(--text3)] hover:text-[var(--red)] hover:bg-[var(--red-glow)] rounded-[2px] cursor-pointer"
+                    className="p-2 text-[var(--text3)] hover:text-[var(--red)] hover:bg-[var(--red-glow)] rounded-[2px] cursor-pointer"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -157,7 +158,7 @@ export default function SubjectsPage() {
         <button
           type="button"
           onClick={openCreate}
-          className="border border-dashed border-[var(--border2)] bg-white/[0.01] hover:border-[var(--accent)] hover:text-[var(--accent)] hover:bg-white/[0.03] rounded-[2px] p-6 cursor-pointer text-[var(--text3)] font-hud text-[13px] font-bold tracking-[2px] uppercase flex items-center justify-center gap-2 transition-all min-h-[140px]"
+          className="border border-dashed border-[var(--border2)] bg-[var(--surface)] hover:border-[var(--accent)] hover:text-[var(--accent)] hover:bg-[var(--surface2)] rounded-[4px] p-6 cursor-pointer text-[var(--text3)] font-hud text-[13px] font-bold tracking-[2px] uppercase flex items-center justify-center gap-2 transition-all min-h-[140px]"
         >
           <Plus size={18} />
           AGREGAR NUEVA MATERIA

@@ -7,19 +7,18 @@ import { MONTH_NAMES } from '@/domain/constants';
 import { formatDuration, pad2, sessionDayKey, toDateKey } from '@/domain/dates';
 import { filterSessionsByMonth } from '@/domain/stats';
 import type { Session } from '@/domain/types';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 const CAL_DAYS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'] as const;
 
 export default function CalendarPage() {
-  const { data, telemetry } = useOverclock();
+  const { data, telemetry, todayKey } = useOverclockData();
   const [cursor, setCursor] = useState<{ year: number; month: number }>(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
   });
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  const todayKey = toDateKey(new Date());
   const subjectById = useMemo(
     () => new Map(data.subjects.map((s) => [s.id, s])),
     [data.subjects],
@@ -110,7 +109,7 @@ export default function CalendarPage() {
             >
               <ChevronLeft size={18} />
             </button>
-            <span className="font-hud text-[15px] font-bold tracking-[2px] uppercase min-w-[160px] text-center text-[var(--text)]">
+            <span className="font-hud text-[14px] sm:text-[15px] font-bold tracking-[2px] uppercase min-w-[125px] sm:min-w-[160px] text-center text-[var(--text)]">
               {MONTH_NAMES[cursor.month].toUpperCase()} {cursor.year}
             </span>
             <button

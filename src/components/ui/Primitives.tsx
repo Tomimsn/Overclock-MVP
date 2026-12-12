@@ -58,16 +58,18 @@ export function HudHeader({
   right?: React.ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4 mb-5">
-      <div>
-        <h1 className="font-hud text-[18px] font-extrabold tracking-[3px] text-[var(--text)] uppercase">
+    <header className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 mb-5">
+      <div className="min-w-0">
+        <h1 className="font-hud text-[20px] sm:text-[22px] font-extrabold tracking-[2.5px] sm:tracking-[3px] text-[var(--text)] uppercase leading-tight">
           {title} <span className="text-[var(--accent)]">{accent}</span>
         </h1>
         {subtitle && (
-          <p className="font-mono-oc text-[11px] text-[var(--text3)] mt-1">{subtitle}</p>
+          <p className="font-mono-oc text-[10px] sm:text-[11px] text-[var(--text3)] mt-1 break-words">
+            {subtitle}
+          </p>
         )}
       </div>
-      {right && <div className="flex flex-wrap items-center gap-3">{right}</div>}
+      {right && <div className="flex flex-wrap items-center gap-2.5">{right}</div>}
     </header>
   );
 }

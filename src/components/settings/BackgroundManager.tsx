@@ -17,7 +17,7 @@ import {
   DEFAULT_BACKGROUND_ID,
   DEFAULT_CUSTOM_FALLBACK_GRADIENT,
 } from '@/domain/constants';
-import { useOverclock } from '@/state/OverclockContext';
+import { useOverclockData } from '@/state/OverclockContext';
 
 interface GalleryItem {
   id: string;
@@ -94,7 +94,7 @@ export function BackgroundManager() {
     addUrlBackground,
     deleteCustomBackground,
     showToast,
-  } = useOverclock();
+  } = useOverclockData();
 
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [previewImgStatus, setPreviewImgStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>(

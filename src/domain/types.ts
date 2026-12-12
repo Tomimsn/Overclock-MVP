@@ -135,6 +135,8 @@ export interface Settings {
   examTimezone?: string;
   /** Focus blocks per long-break cycle (1..10). */
   maxCycles?: number;
+  /** Configured daily study goal in minutes (15..720). Defaults to 120 (2h). */
+  dailyGoalMinutes?: number;
 }
 
 export interface LegacyStats {

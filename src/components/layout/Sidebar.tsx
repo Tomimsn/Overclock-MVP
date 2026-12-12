@@ -13,10 +13,10 @@ import {
   PenLine,
   Settings,
 } from 'lucide-react';
-import { useOverclock } from '@/state/OverclockContext';
+import { useTimerStatus } from '@/state/OverclockContext';
 
 const NAV_ITEMS = [
-  { href: '/', label: 'CENTRO DE MANDO', icon: Home },
+  { href: '/', label: 'RESUMEN DE HOY', icon: Home },
   { href: '/session', label: 'SESIÓN DE ENFOQUE', icon: Clock },
   { href: '/telemetry', label: 'TELEMETRÍA', icon: Activity },
   { href: '/subjects', label: 'MATERIAS', icon: BookOpen },
@@ -25,9 +25,9 @@ const NAV_ITEMS = [
   { href: '/exams', label: 'EXÁMENES', icon: CheckSquare },
 ] as const;
 
-export function Sidebar() {
+export const Sidebar = React.memo(function Sidebar() {
   const pathname = usePathname();
-  const { timer } = useOverclock();
+  const timerStatus = useTimerStatus();
 
   return (
     <nav className="oc-sidebar" aria-label="Navegación principal">
@@ -38,7 +38,7 @@ export function Sidebar() {
       <div className="oc-nav-track flex flex-col items-center w-full py-2.5">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
-          const isTimerRunningHere = href === '/session' && timer.status === 'running';
+          const isTimerRunningHere = href === '/session' && timerStatus === 'running';
           return (
             <Link
               key={href}
@@ -81,4 +81,4 @@ export function Sidebar() {
       </div>
     </nav>
   );
-}
+});

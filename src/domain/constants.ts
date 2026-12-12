@@ -49,44 +49,19 @@ export const DEFAULT_SUBJECT_ICON = '📚';
 export const NEUTRAL_COLOR = '#64748b';
 export const DELETED_SUBJECT_COLOR = '#475569';
 
-export interface ThemeDef {
-  key: string;
-  name: string;
-  team: string;
-  accent: string;
-  accent2: string;
-  livery: string;
-  rgb: [number, number, number];
-}
+export {
+  applyThemeTokensToDocument,
+  DEFAULT_THEME,
+  resolveTheme,
+  THEMES,
+  type ThemeCategory,
+  type ThemeDef,
+  type ThemeTokens,
+} from './themes';
 
-export const THEMES: ThemeDef[] = [
-  { key: 'mercedes', name: 'Mercedes AMG', team: 'AMG PETRONAS', accent: '#00d2be', accent2: '#c0c0c0', livery: 'linear-gradient(90deg,#00d2be,#00a89a,#c0c0c0)', rgb: [0, 210, 190] },
-  { key: 'ferrari', name: 'Scuderia Ferrari', team: 'SCUDERIA FERRARI', accent: '#e8002d', accent2: '#ffcc00', livery: 'linear-gradient(90deg,#e8002d,#c0001a,#ffcc00)', rgb: [232, 0, 45] },
-  { key: 'redbull', name: 'Red Bull Racing', team: 'ORACLE RED BULL', accent: '#3671c6', accent2: '#ffd700', livery: 'linear-gradient(90deg,#3671c6,#1a3a8a,#ffd700)', rgb: [54, 113, 198] },
-  { key: 'mclaren', name: 'McLaren F1', team: 'MCLAREN F1 TEAM', accent: '#ff8000', accent2: '#00a0dc', livery: 'linear-gradient(90deg,#ff8000,#cc5500,#00a0dc)', rgb: [255, 128, 0] },
-  { key: 'astonmartin', name: 'Aston Martin', team: 'ASTON MARTIN ARAMCO', accent: '#00594f', accent2: '#cedc00', livery: 'linear-gradient(90deg,#00594f,#003d36,#cedc00)', rgb: [0, 89, 79] },
-  { key: 'alpine', name: 'Alpine F1', team: 'BWT ALPINE F1', accent: '#0093d0', accent2: '#ff87bc', livery: 'linear-gradient(90deg,#0093d0,#0060a0,#ff87bc)', rgb: [0, 147, 208] },
-  { key: 'williams', name: 'Williams Racing', team: 'WILLIAMS RACING', accent: '#37bedd', accent2: '#ffffff', livery: 'linear-gradient(90deg,#37bedd,#1a90bb,#e0e0e0)', rgb: [55, 190, 221] },
-  { key: 'haas', name: 'Haas F1 Team', team: 'MONEYGRAM HAAS', accent: '#e8172c', accent2: '#b0b0b0', livery: 'linear-gradient(90deg,#e8172c,#a00010,#b0b0b0)', rgb: [232, 23, 44] },
-  { key: 'sauber', name: 'Kick Sauber', team: 'STAKE F1 KICK SAUBER', accent: '#52e252', accent2: '#b8ff00', livery: 'linear-gradient(90deg,#52e252,#28b828,#b8ff00)', rgb: [82, 226, 82] },
-  { key: 'rb', name: 'Visa Cash App RB', team: 'VISA CASH APP RB', accent: '#6692ff', accent2: '#ffb800', livery: 'linear-gradient(90deg,#6692ff,#3355cc,#ffb800)', rgb: [102, 146, 255] },
-];
-
-export const DEFAULT_THEME = 'mercedes';
-
-const LEGACY_MODE_TO_THEME: Record<string, string> = {
-  deepfocus: 'mercedes',
-  survival: 'ferrari',
-  recovery: 'mercedes',
-  standard: 'mclaren',
-};
-
-export function resolveTheme(key: string | undefined | null): ThemeDef {
-  const direct = THEMES.find((t) => t.key === key);
-  if (direct) return direct;
-  const mapped = key ? LEGACY_MODE_TO_THEME[key] : undefined;
-  return THEMES.find((t) => t.key === mapped) ?? THEMES[0];
-}
+export const DEFAULT_DAILY_GOAL_MINUTES = 120;
+export const DAILY_GOAL_LIMITS = { min: 15, max: 720, step: 15 } as const;
+export const DAILY_GOAL_PRESETS = [60, 120, 180, 240] as const;
 
 export interface BackgroundDef {
   id: string;
@@ -320,6 +295,8 @@ export const DEFAULT_SETTINGS: Settings = {
   customBackgrounds: [],
   lastSubject: '',
   examTimezone: 'auto',
+  maxCycles: DEFAULT_MAX_CYCLES,
+  dailyGoalMinutes: DEFAULT_DAILY_GOAL_MINUTES,
 };
 
 export const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const;
