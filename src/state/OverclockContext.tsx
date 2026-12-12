@@ -10,7 +10,15 @@ import React, {
   useState,
 } from 'react';
 import { evaluateAchievements } from '@/domain/achievements';
-import { DEFAULT_SETTINGS, resolveTheme, THEMES } from '@/domain/constants';
+import {
+  BACKGROUNDS,
+  DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_BACKGROUND_ID,
+  DEFAULT_CUSTOM_FALLBACK_GRADIENT,
+  DEFAULT_SETTINGS,
+  resolveTheme,
+  THEMES,
+} from '@/domain/constants';
 import { resolveTimezone, toDateKey } from '@/domain/dates';
 import { BACKUP_VERSION, mergeAppData, type ParsedBackup } from '@/domain/schemas';
 import { deriveAllStats, type DerivedTelemetry, toLegacyStats } from '@/domain/stats';
@@ -28,17 +36,44 @@ import {
 } from '@/domain/timer';
 import type {
   AppData,
+  CompletionSoundId,
+  CustomBackgroundMeta,
   DumpNote,
   Exam,
   ExamNote,
   PresetId,
   Session,
   Settings,
+  StartSoundId,
   Subject,
 } from '@/domain/types';
 import { audioService } from '@/services/audio';
 import { pickRandomQuote } from '@/services/quotes';
+import {
+  deleteBackgroundBlob,
+  generateCustomBackgroundId,
+  loadBackgroundBlob,
+  probeImageUrl,
+  saveBackgroundBlob,
+  validateImageUrlInput,
+  validateStaticImageFile,
+} from '@/storage/background-db';
 import { createEmptyAppData, getBrowserRepository } from '@/storage/repository';
+
+export interface ResolvedBackground {
+  id: string;
+  label: string;
+  url: string;
+  fallbackGradient: string;
+  isCustom: boolean;
+  source?: 'builtin' | 'upload' | 'url';
+}
+
+export interface BackgroundActionResult {
+  ok: boolean;
+  id?: string;
+  error?: string;
+}
 
 export interface OverclockContextValue {
   hydrated: boolean;
@@ -49,6 +84,17 @@ export interface OverclockContextValue {
   // Toast
   toastMessage: string | null;
   showToast: (msg: string) => void;
+  // Backgrounds
+  customBackgrounds: CustomBackgroundMeta[];
+  resolvedBgUrls: Record<string, string>;
+  activeBackground: ResolvedBackground;
+  backgroundErrorId: string | null;
+  reportBackgroundError: (bgId: string | null) => void;
+  selectBackground: (id: string) => void;
+  restoreDefaultBackground: () => void;
+  addUploadedBackground: (file: File, label?: string) => Promise<BackgroundActionResult>;
+  addUrlBackground: (rawUrl: string, label?: string) => Promise<BackgroundActionResult>;
+  deleteCustomBackground: (id: string) => Promise<void>;
   // Subjects
   addSubject: (input: { name: string; color: string; icon: string }) => void;
   updateSubject: (id: string, input: { name: string; color: string; icon: string }) => void;
@@ -66,11 +112,16 @@ export interface OverclockContextValue {
   deleteExam: (id: string) => void;
   addExamNote: (text: string) => void;
   deleteExamNote: (id: string) => void;
-  // Settings & Theme
+  // Settings, Theme & Audio
   updateSettings: (patch: Partial<Settings>) => void;
   applyTheme: (themeKey: string) => void;
   addCustomQuote: (text: string) => void;
   deleteCustomQuote: (index: number) => void;
+  alarmPlaying: boolean;
+  stopAlarm: () => void;
+  previewStartSound: (id?: StartSoundId) => void;
+  previewCompletionSound: (id?: CompletionSoundId) => void;
+  restoreDefaultAudio: () => void;
   testSound: () => void;
   // Data management
   buildExportPayload: () => {
@@ -110,14 +161,43 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   const [sessionObjective, setSessionObjective] = useState('');
   const [currentQuote, setCurrentQuote] = useState('Iniciando sistema de enfoque');
   const [todayTick, setTodayTick] = useState<number>(() => Date.now());
+  const [alarmPlaying, setAlarmPlaying] = useState(false);
+  const [resolvedBgUrls, setResolvedBgUrls] = useState<Record<string, string>>({});
+  const [backgroundErrorId, setBackgroundErrorId] = useState<string | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoStartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef(data);
+  const timerRef = useRef(timer);
+  const objectUrlsRef = useRef<Record<string, string>>({});
+  const handledCompletionsRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
+
+  useEffect(() => {
+    timerRef.current = timer;
+  }, [timer]);
+
+  // Revoke any created Object URLs, clear toast timer, and stop audio on unmount
+  useEffect(() => {
+    const urlsMap = objectUrlsRef.current;
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      audioService.stopAll();
+      Object.values(urlsMap).forEach((u) => {
+        try {
+          URL.revokeObjectURL(u);
+        } catch {
+          // Ignore
+        }
+      });
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -135,8 +215,10 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       const repo = getBrowserRepository();
       const loaded = repo.loadAll();
       dataRef.current = loaded;
+      const initialTimer = createInitialTimerState(loaded.settings);
+      timerRef.current = initialTimer;
       setData(loaded);
-      setTimer(createInitialTimerState(loaded.settings));
+      setTimer(initialTimer);
       setCurrentQuote(pickRandomQuote(loaded.settings.customQuotes));
       setHydrated(true);
     });
@@ -144,6 +226,56 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, []);
+
+  // Hydrate uploaded custom background Blobs from IndexedDB into Object URLs
+  const customBackgrounds = useMemo(
+    () => data.settings.customBackgrounds ?? [],
+    [data.settings.customBackgrounds],
+  );
+
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+
+    const hydrateBlobs = async () => {
+      const uploadEntries = customBackgrounds.filter((b) => b.source === 'upload');
+      const neededIds = new Set(uploadEntries.map((b) => b.id));
+      let changed = false;
+
+      // Revoke stale object URLs for deleted backgrounds
+      for (const existingId of Object.keys(objectUrlsRef.current)) {
+        if (!neededIds.has(existingId)) {
+          try {
+            URL.revokeObjectURL(objectUrlsRef.current[existingId]);
+          } catch {
+            // Ignore
+          }
+          delete objectUrlsRef.current[existingId];
+          changed = true;
+        }
+      }
+
+      // Load missing blobs from IndexedDB
+      for (const entry of uploadEntries) {
+        if (objectUrlsRef.current[entry.id]) continue;
+        const blob = await loadBackgroundBlob(entry.id);
+        if (cancelled) return;
+        if (blob) {
+          objectUrlsRef.current[entry.id] = URL.createObjectURL(blob);
+          changed = true;
+        }
+      }
+
+      if (!cancelled && changed) {
+        setResolvedBgUrls({ ...objectUrlsRef.current });
+      }
+    };
+
+    void hydrateBlobs();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, customBackgrounds]);
 
   // Refresh reference clock every minute so midnight / week boundaries roll over cleanly
   useEffect(() => {
@@ -171,6 +303,178 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     document.body.dataset.animations = data.settings.animations ? 'on' : 'off';
     document.body.dataset.glow = data.settings.glow ? 'on' : 'off';
   }, [data.settings.theme, data.settings.animations, data.settings.glow]);
+
+  // Resolve currently active background across built-in & custom sources
+  const activeBackground = useMemo<ResolvedBackground>(() => {
+    const selectedId = data.settings.selectedBg || DEFAULT_BACKGROUND_ID;
+    const builtin = BACKGROUNDS.find((b) => b.id === selectedId);
+    if (builtin) {
+      return {
+        id: builtin.id,
+        label: builtin.label,
+        url: builtin.url,
+        fallbackGradient: builtin.fallbackGradient,
+        isCustom: false,
+        source: 'builtin',
+      };
+    }
+
+    const custom = customBackgrounds.find((b) => b.id === selectedId);
+    if (custom) {
+      const url = custom.source === 'upload' ? (resolvedBgUrls[custom.id] ?? '') : (custom.url ?? '');
+      return {
+        id: custom.id,
+        label: custom.label,
+        url,
+        fallbackGradient: DEFAULT_CUSTOM_FALLBACK_GRADIENT,
+        isCustom: true,
+        source: custom.source,
+      };
+    }
+
+    const fallback = BACKGROUNDS.find((b) => b.id === DEFAULT_BACKGROUND_ID) ?? BACKGROUNDS[0];
+    return {
+      id: fallback.id,
+      label: fallback.label,
+      url: fallback.url,
+      fallbackGradient: fallback.fallbackGradient,
+      isCustom: false,
+      source: 'builtin',
+    };
+  }, [data.settings.selectedBg, customBackgrounds, resolvedBgUrls]);
+
+  const reportBackgroundError = useCallback((bgId: string | null) => {
+    setBackgroundErrorId(bgId);
+  }, []);
+
+  // --- BACKGROUNDS ---
+  const selectBackground = useCallback((id: string) => {
+    setBackgroundErrorId(null);
+    setData((prev) => {
+      const nextSettings: Settings = { ...prev.settings, selectedBg: id };
+      getBrowserRepository().saveSettings(nextSettings);
+      return { ...prev, settings: nextSettings };
+    });
+  }, []);
+
+  const restoreDefaultBackground = useCallback(() => {
+    selectBackground(DEFAULT_BACKGROUND_ID);
+    showToast('Fondo predeterminado restaurado.');
+  }, [selectBackground, showToast]);
+
+  const addUploadedBackground = useCallback(
+    async (file: File, customLabel?: string): Promise<BackgroundActionResult> => {
+      const check = validateStaticImageFile(file);
+      if (!check.ok) {
+        showToast(`⚠ ${check.error}`);
+        return { ok: false, error: check.error };
+      }
+
+      const id = generateCustomBackgroundId();
+      const baseName = file.name.replace(/\.[^/.]+$/, '').trim().slice(0, 48);
+      const label = (customLabel?.trim() || baseName || 'Imagen personalizada').toUpperCase();
+
+      await saveBackgroundBlob(id, file);
+      const objUrl = URL.createObjectURL(file);
+      objectUrlsRef.current[id] = objUrl;
+      setResolvedBgUrls({ ...objectUrlsRef.current });
+
+      const meta: CustomBackgroundMeta = {
+        id,
+        label,
+        source: 'upload',
+        mimeType: file.type,
+        createdAt: new Date().toISOString(),
+      };
+
+      setData((prev) => {
+        const nextCustom = [...(prev.settings.customBackgrounds ?? []), meta];
+        const nextSettings: Settings = { ...prev.settings, customBackgrounds: nextCustom };
+        getBrowserRepository().saveSettings(nextSettings);
+        return { ...prev, settings: nextSettings };
+      });
+
+      showToast(`Imagen agregada: ${label}`);
+      return { ok: true, id };
+    },
+    [showToast],
+  );
+
+  const addUrlBackground = useCallback(
+    async (rawUrl: string, customLabel?: string): Promise<BackgroundActionResult> => {
+      const check = validateImageUrlInput(rawUrl);
+      if (!check.ok) {
+        showToast(`⚠ ${check.error}`);
+        return { ok: false, error: check.error };
+      }
+
+      const probe = await probeImageUrl(check.url);
+      if (!probe.ok) {
+        showToast(`⚠ ${probe.error}`);
+        return { ok: false, error: probe.error };
+      }
+
+      const id = generateCustomBackgroundId();
+      let defaultLabel = 'IMAGEN URL';
+      try {
+        const u = new URL(check.url);
+        const seg = u.pathname.split('/').filter(Boolean).pop();
+        if (seg) defaultLabel = seg.replace(/\.[^/.]+$/, '').slice(0, 32).toUpperCase();
+      } catch {
+        // Keep default label
+      }
+      const label = (customLabel?.trim() || defaultLabel).toUpperCase();
+
+      const meta: CustomBackgroundMeta = {
+        id,
+        label,
+        source: 'url',
+        url: check.url,
+        createdAt: new Date().toISOString(),
+      };
+
+      setData((prev) => {
+        const nextCustom = [...(prev.settings.customBackgrounds ?? []), meta];
+        const nextSettings: Settings = { ...prev.settings, customBackgrounds: nextCustom };
+        getBrowserRepository().saveSettings(nextSettings);
+        return { ...prev, settings: nextSettings };
+      });
+
+      showToast(`Fondo agregado: ${label}`);
+      return { ok: true, id };
+    },
+    [showToast],
+  );
+
+  const deleteCustomBackground = useCallback(
+    async (id: string): Promise<void> => {
+      await deleteBackgroundBlob(id);
+      if (objectUrlsRef.current[id]) {
+        try {
+          URL.revokeObjectURL(objectUrlsRef.current[id]);
+        } catch {
+          // Ignore
+        }
+        delete objectUrlsRef.current[id];
+        setResolvedBgUrls({ ...objectUrlsRef.current });
+      }
+
+      setData((prev) => {
+        const nextCustom = (prev.settings.customBackgrounds ?? []).filter((b) => b.id !== id);
+        const nextSelected =
+          prev.settings.selectedBg === id ? DEFAULT_BACKGROUND_ID : prev.settings.selectedBg;
+        const nextSettings: Settings = {
+          ...prev.settings,
+          customBackgrounds: nextCustom,
+          selectedBg: nextSelected,
+        };
+        getBrowserRepository().saveSettings(nextSettings);
+        return { ...prev, settings: nextSettings };
+      });
+      showToast('Fondo personalizado eliminado.');
+    },
+    [showToast],
+  );
 
   // Helper to evaluate and persist newly unlocked achievements
   const checkAndPersistAchievements = useCallback(
@@ -396,12 +700,16 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // --- SETTINGS ---
+  // --- SETTINGS & AUDIO ---
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setData((prev) => {
-      const nextSettings: Settings = { ...prev.settings, ...patch };
-      getBrowserRepository().saveSettings(nextSettings);
-      return { ...prev, settings: nextSettings };
+      const merged: Settings = { ...prev.settings, ...patch };
+      // Keep legacy `soundEnabled` synced with granular audio toggles
+      const startOn = merged.startSoundEnabled ?? merged.soundEnabled;
+      const compOn = merged.completionSoundEnabled ?? merged.soundEnabled;
+      merged.soundEnabled = Boolean(startOn || compOn);
+      getBrowserRepository().saveSettings(merged);
+      return { ...prev, settings: merged };
     });
   }, []);
 
@@ -447,9 +755,56 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const testSound = useCallback(() => {
-    audioService.play('start', dataRef.current.settings.soundEnabled, dataRef.current.settings.volume);
+  const stopAlarm = useCallback(() => {
+    audioService.stopAll();
+    setAlarmPlaying(false);
   }, []);
+
+  const previewStartSound = useCallback((id?: StartSoundId) => {
+    audioService.stopAll();
+    setAlarmPlaying(false);
+    const { settings } = dataRef.current;
+    const soundId = id ?? settings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId;
+    const ok = audioService.playStart(soundId, settings.volume);
+    if (!ok && settings.volume <= 0.001) {
+      showToast('Volumen en 0%. Sube el volumen para escuchar.');
+    }
+  }, [showToast]);
+
+  const previewCompletionSound = useCallback(
+    (id?: CompletionSoundId) => {
+      const { settings } = dataRef.current;
+      const soundId =
+        id ?? settings.completionSoundId ?? DEFAULT_AUDIO_SETTINGS.completionSoundId;
+      const ok = audioService.playCompletion(soundId, settings.volume, {
+        repeat: false,
+        onPlayingChange: setAlarmPlaying,
+      });
+      if (!ok && settings.volume <= 0.001) {
+        showToast('Volumen en 0%. Sube el volumen para escuchar.');
+      }
+    },
+    [showToast],
+  );
+
+  const restoreDefaultAudio = useCallback(() => {
+    audioService.stopAll();
+    setAlarmPlaying(false);
+    updateSettings({
+      soundEnabled: DEFAULT_AUDIO_SETTINGS.soundEnabled,
+      startSoundEnabled: DEFAULT_AUDIO_SETTINGS.startSoundEnabled,
+      completionSoundEnabled: DEFAULT_AUDIO_SETTINGS.completionSoundEnabled,
+      startSoundId: DEFAULT_AUDIO_SETTINGS.startSoundId,
+      completionSoundId: DEFAULT_AUDIO_SETTINGS.completionSoundId,
+      alarmRepeat: DEFAULT_AUDIO_SETTINGS.alarmRepeat,
+      volume: DEFAULT_AUDIO_SETTINGS.volume,
+    });
+    showToast('Configuración de audio restaurada.');
+  }, [updateSettings, showToast]);
+
+  const testSound = useCallback(() => {
+    previewStartSound();
+  }, [previewStartSound]);
 
   // --- QUOTES ---
   const rotateQuote = useCallback(() => {
@@ -465,36 +820,73 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
 
   // --- TIMER ENGINE ---
   const startTimer = useCallback(() => {
+    // Always unlock AudioContext directly on user interaction & silence any ringing alarm
+    audioService.unlock();
+    audioService.stopAll();
+    setAlarmPlaying(false);
+
     if (autoStartTimerRef.current) {
       clearTimeout(autoStartTimerRef.current);
       autoStartTimerRef.current = null;
     }
+
+    const currentTimer = timerRef.current;
+    if (currentTimer.status === 'running') return;
+
     const { settings } = dataRef.current;
-    audioService.play('start', settings.soundEnabled, settings.volume);
-    rotateQuote();
-    setTimer((prev) => startOrResumeTimer(prev, Date.now(), settings.lastSubject || ''));
+    const isFreshStart = currentTimer.status === 'idle';
+    const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
+
+    // Play start sound ONLY when a Pomodoro/phase freshly begins (not on resume from pause)
+    if (isFreshStart && startOn) {
+      audioService.playStart(
+        settings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
+        settings.volume,
+      );
+    }
+
+    if (isFreshStart) {
+      rotateQuote();
+    }
+
+    const next = startOrResumeTimer(currentTimer, Date.now(), settings.lastSubject || '');
+    timerRef.current = next;
+    setTimer(next);
   }, [rotateQuote]);
 
+  // Pause NEVER plays sound
   const pauseActiveTimer = useCallback(() => {
-    setTimer((prev) => pauseTimer(prev, Date.now()));
+    const next = pauseTimer(timerRef.current, Date.now());
+    timerRef.current = next;
+    setTimer(next);
     showToast('Sesión en pausa.');
   }, [showToast]);
 
+  // Reset NEVER plays sound (silences active alarm if ringing)
   const resetCurrentPhase = useCallback(() => {
+    audioService.stopAll();
+    setAlarmPlaying(false);
     if (autoStartTimerRef.current) {
       clearTimeout(autoStartTimerRef.current);
       autoStartTimerRef.current = null;
     }
-    setTimer((prev) => resetTimerPhase(prev, dataRef.current.settings));
+    const next = resetTimerPhase(timerRef.current, dataRef.current.settings);
+    timerRef.current = next;
+    setTimer(next);
     showToast('Fase reiniciada.');
   }, [showToast]);
 
+  // Abort NEVER plays sound (silences active alarm if ringing)
   const abortMission = useCallback(() => {
+    audioService.stopAll();
+    setAlarmPlaying(false);
     if (autoStartTimerRef.current) {
       clearTimeout(autoStartTimerRef.current);
       autoStartTimerRef.current = null;
     }
-    setTimer((prev) => abortTimerCycle(prev, dataRef.current.settings));
+    const next = abortTimerCycle(timerRef.current, dataRef.current.settings);
+    timerRef.current = next;
+    setTimer(next);
     showToast('Misión abortada. El cronómetro ha sido reiniciado.');
   }, [showToast]);
 
@@ -502,11 +894,16 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     setData((prev) => {
       const nextSettings: Settings = { ...prev.settings, preset };
       getBrowserRepository().saveSettings(nextSettings);
-      setTimer((t) => {
-        if (t.status !== 'idle') return { ...t, preset };
-        const totalSec = getPhaseDurationSeconds('focus', preset, nextSettings);
-        return { ...t, preset, phase: 'focus', totalSec, remainSec: totalSec };
-      });
+      const curr = timerRef.current;
+      const nextTimer =
+        curr.status !== 'idle'
+          ? { ...curr, preset }
+          : (() => {
+              const totalSec = getPhaseDurationSeconds('focus', preset, nextSettings);
+              return { ...curr, preset, phase: 'focus' as const, totalSec, remainSec: totalSec };
+            })();
+      timerRef.current = nextTimer;
+      setTimer(nextTimer);
       return { ...prev, settings: nextSettings };
     });
   }, []);
@@ -521,67 +918,102 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       setData((prev) => {
         const nextSettings: Settings = { ...prev.settings, ...patch };
         getBrowserRepository().saveSettings(nextSettings);
-        setTimer((t) => {
-          const nextMaxCycles = patch.maxCycles ?? t.maxCycles;
-          if (t.status === 'idle' && t.preset === 'custom') {
-            const totalSec = getPhaseDurationSeconds(t.phase, 'custom', nextSettings);
-            return {
-              ...t,
-              maxCycles: nextMaxCycles,
-              totalSec,
-              remainSec: totalSec,
-            };
-          }
-          return { ...t, maxCycles: nextMaxCycles };
-        });
+        const curr = timerRef.current;
+        const nextMaxCycles = patch.maxCycles ?? curr.maxCycles;
+        const nextTimer =
+          curr.status === 'idle' && curr.preset === 'custom'
+            ? (() => {
+                const totalSec = getPhaseDurationSeconds(curr.phase, 'custom', nextSettings);
+                return { ...curr, maxCycles: nextMaxCycles, totalSec, remainSec: totalSec };
+              })()
+            : { ...curr, maxCycles: nextMaxCycles };
+        timerRef.current = nextTimer;
+        setTimer(nextTimer);
         return { ...prev, settings: nextSettings };
       });
     },
     [],
   );
 
-  // Timestamp-driven tick loop (250ms cadence for crisp, drift-free display)
+  // Timestamp-driven tick loop — side-effects run OUTSIDE setState updater and are
+  // strictly deduplicated by `endTimeMs` to prevent double playback in React StrictMode.
   useEffect(() => {
     if (timer.status !== 'running') return;
 
     const id = setInterval(() => {
-      setTimer((prev) => {
-        if (prev.status !== 'running') return prev;
-        const { state, completed } = tickTimer(prev, Date.now());
-        if (!completed) return state;
+      const current = timerRef.current;
+      if (current.status !== 'running' || current.endTimeMs === null) return;
 
-        const { settings } = dataRef.current;
-        const result = completeTimerPhase(prev, settings);
+      const { state, completed } = tickTimer(current, Date.now());
+      if (!completed) {
+        if (state !== current) {
+          timerRef.current = state;
+          setTimer(state);
+        }
+        return;
+      }
 
-        // Schedule side-effects outside React updater purity
-        queueMicrotask(() => {
-          if (result.recordedMinutes !== null) {
-            recordManualOrCompletedSession(
-              result.recordedMinutes,
-              prev.sessionSubject || settings.lastSubject || '',
+      // Deduplication guard: never process the same phase endTimeMs twice
+      const completionKey = current.endTimeMs;
+      if (handledCompletionsRef.current.has(completionKey)) return;
+      handledCompletionsRef.current.add(completionKey);
+      if (handledCompletionsRef.current.size > 32) {
+        const oldest = handledCompletionsRef.current.values().next().value;
+        if (oldest !== undefined) handledCompletionsRef.current.delete(oldest);
+      }
+
+      const { settings } = dataRef.current;
+      const result = completeTimerPhase(current, settings);
+      timerRef.current = result.nextState;
+      setTimer(result.nextState);
+
+      if (result.recordedMinutes !== null) {
+        recordManualOrCompletedSession(
+          result.recordedMinutes,
+          current.sessionSubject || settings.lastSubject || '',
+        );
+      }
+
+      // Completion audio: loud completion alarm for work phase; subtle chime for break end
+      const completionOn = settings.completionSoundEnabled ?? settings.soundEnabled;
+      const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
+      if (current.phase === 'focus') {
+        if (completionOn) {
+          audioService.playCompletion(
+            settings.completionSoundId ?? DEFAULT_AUDIO_SETTINGS.completionSoundId,
+            settings.volume,
+            {
+              repeat: Boolean(settings.alarmRepeat),
+              onPlayingChange: setAlarmPlaying,
+            },
+          );
+        }
+      } else if (completionOn || startOn) {
+        audioService.playBreakEnd(settings.volume);
+      }
+
+      showToast(result.toastMessage);
+      rotateQuote();
+
+      if (settings.autostart) {
+        if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
+        autoStartTimerRef.current = setTimeout(() => {
+          const curSettings = dataRef.current.settings;
+          const next = startOrResumeTimer(
+            timerRef.current,
+            Date.now(),
+            curSettings.lastSubject || '',
+          );
+          timerRef.current = next;
+          setTimer(next);
+          if (curSettings.startSoundEnabled ?? curSettings.soundEnabled) {
+            audioService.playStart(
+              curSettings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
+              curSettings.volume,
             );
           }
-          audioService.play(result.soundEvent, settings.soundEnabled, settings.volume);
-          showToast(result.toastMessage);
-          rotateQuote();
-
-          if (settings.autostart) {
-            if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
-            autoStartTimerRef.current = setTimeout(() => {
-              setTimer((curr) =>
-                startOrResumeTimer(curr, Date.now(), dataRef.current.settings.lastSubject || ''),
-              );
-              audioService.play(
-                'start',
-                dataRef.current.settings.soundEnabled,
-                dataRef.current.settings.volume,
-              );
-            }, 1500);
-          }
-        });
-
-        return result.nextState;
-      });
+        }, 2500);
+      }
     }, 250);
 
     return () => clearInterval(id);
@@ -625,8 +1057,11 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
         showToast(`⚠ ERROR AL GUARDAR: ${message}`);
         return;
       }
+      dataRef.current = nextData;
       setData(nextData);
-      setTimer(createInitialTimerState(nextData.settings));
+      const nextTimer = createInitialTimerState(nextData.settings);
+      timerRef.current = nextTimer;
+      setTimer(nextTimer);
       showToast(
         mode === 'merge'
           ? '✓ DATOS COMBINADOS CORRECTAMENTE'
@@ -663,6 +1098,16 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       resolvedTimezone,
       toastMessage,
       showToast,
+      customBackgrounds,
+      resolvedBgUrls,
+      activeBackground,
+      backgroundErrorId,
+      reportBackgroundError,
+      selectBackground,
+      restoreDefaultBackground,
+      addUploadedBackground,
+      addUrlBackground,
+      deleteCustomBackground,
       addSubject,
       updateSubject,
       deleteSubject,
@@ -680,6 +1125,11 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       applyTheme,
       addCustomQuote,
       deleteCustomQuote,
+      alarmPlaying,
+      stopAlarm,
+      previewStartSound,
+      previewCompletionSound,
+      restoreDefaultAudio,
       testSound,
       buildExportPayload,
       applyImport,
@@ -704,6 +1154,16 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       resolvedTimezone,
       toastMessage,
       showToast,
+      customBackgrounds,
+      resolvedBgUrls,
+      activeBackground,
+      backgroundErrorId,
+      reportBackgroundError,
+      selectBackground,
+      restoreDefaultBackground,
+      addUploadedBackground,
+      addUrlBackground,
+      deleteCustomBackground,
       addSubject,
       updateSubject,
       deleteSubject,
@@ -721,6 +1181,11 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       applyTheme,
       addCustomQuote,
       deleteCustomQuote,
+      alarmPlaying,
+      stopAlarm,
+      previewStartSound,
+      previewCompletionSound,
+      restoreDefaultAudio,
       testSound,
       buildExportPayload,
       applyImport,

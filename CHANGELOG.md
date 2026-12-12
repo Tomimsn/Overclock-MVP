@@ -1,6 +1,26 @@
 # Changelog
 
-All notable changes in the OVERCLOCK migration are documented in this file.
+All notable changes in the OVERCLOCK migration and subsequent improvements are documented in this file.
+
+## [2.1.0] — 2026-12-12
+
+### Custom Background System
+- **Fixed broken & vanishing backgrounds:** Replaced HTTP 404 Unsplash URL on `rain` (`LLUVIA URBANA`) with a verified image, added tailored CSS fallback gradients for all 12 built-in wallpapers, elevated background visibility (`0.28` opacity under a balanced readability scrim), and moved `<BackgroundLayer />` into `AppShell` so the selected wallpaper persists across all routes and never resets on navigation.
+- **Custom static images (Upload & URL):** Added `src/storage/background-db.ts` (`IndexedDB` `overclock_media_db` with safe in-memory fallback) to store uploaded static images (JPG, PNG, WEBP, AVIF, BMP up to 10MB) without bloating `localStorage`, plus external HTTPS URL validation and live image probing. Videos, SVGs, GIFs, and unsafe protocols (`javascript:`, `data:`, `file:`) are rejected cleanly.
+- **Gallery & Preview-Before-Apply:** Rebuilt Settings background selector (`BackgroundManager.tsx`) with a live preview stage before applying, custom background deletion, default restoration (`cyber`), and clear loading/error/fallback states.
+- **Persistence compatibility:** Updated `normalizeSettings` and `mergeAppData` in `src/domain/schemas.ts` to preserve valid `custom_bg_*` selections across reloads and backup merges without breaking legacy `oc_settings` data.
+
+### Procedural Web Audio System
+- **Zero-asset Web Audio synthesizer (`src/services/audio.ts`):** Built `ProceduralAudioEngine` with a `DynamicsCompressorNode`, autoplay-safe `AudioContext` unlocking on user interaction, and `stopAll()` cancellation.
+- **5 distinct start sounds:** `pulse-chime`, `telemetry-ping`, `pit-release`, `glass-tap`, `cyber-lock` — short, gentle, minimalist technological cues.
+- **5 distinct multi-layered completion alarms:** `apex-horn`, `sector-beacon`, `checkered-fanfare`, `radar-klaxon`, `chrono-bell` — loud, multi-frequency/multi-oscillator alarms with optional repeat mode and direct `DETENER ALARMA` UI stop button.
+- **Dedicated Settings Audio Panel (`AudioSettingsPanel.tsx`):** Independent start/completion toggles, sound pickers with per-sound preview buttons, master volume slider, alarm repeat toggle, persistence in `oc_settings`, and Restore Defaults.
+- **Duplicate playback prevention:** Moved timer tick completion side effects out of React state updaters and deduplicated completions by `endTimeMs`, preventing React 19 StrictMode double playback and ensuring zero sounds on pause, resume, reset, or abort. Also fixed `toastTimerRef` cleanup on provider unmount.
+
+### Timer — Estimated Completion Time & Quick Audio Access
+- **Centered `[Bell] HH:MM` indicator:** Added Samsung Clock-inspired estimated completion time (`data-testid="timer-eta-control"`) directly inside the timer ring center in 24-hour format with `+1D` midnight crossover indicator.
+- **State-derived calculation (`src/domain/timer.ts`):** Pure `getEstimatedCompletionMs(state, nowMs)`, `formatTime24h`, and `crossesMidnight` compute ETA strictly from `TimerState` and local wall-clock time, updating accurately across start, pause (recalculating forward while paused), resume, reset, preset/duration changes, cycle completion, and midnight rollovers.
+- **Bell Quick-Audio Popover (`TimerAudioPopover.tsx`):** Clicking the bell/ETA control opens an inline quick sound settings dialog directly on `/session`, fully synchronized with Settings.
 
 ## [2.0.0] — 2026-12-11
 

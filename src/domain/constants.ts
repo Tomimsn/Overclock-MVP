@@ -1,10 +1,9 @@
 /**
- * Static catalogues migrated verbatim from the legacy app.
- * Source line references point at legacy/overclock_exams.html.
+ * Static catalogues migrated from the legacy app and extended for
+ * reliable backgrounds and the procedural Web Audio system.
  */
-import type { PresetId, Settings } from './types';
+import type { CompletionSoundId, PresetId, Settings, StartSoundId } from './types';
 
-/** Legacy PRESETS (L2308). Custom values come from settings. */
 export const PRESETS: Record<Exclude<PresetId, 'custom'>, { focus: number; brk: number; longBrk: number }> = {
   popular: { focus: 20, brk: 5, longBrk: 15 },
   medium: { focus: 40, brk: 8, longBrk: 20 },
@@ -18,7 +17,6 @@ export const PRESET_LABELS: Record<PresetId, string> = {
   custom: 'PERSONALIZADO',
 };
 
-/** Ranges of the legacy custom sliders (L1421-1433). */
 export const CUSTOM_LIMITS = {
   focus: { min: 5, max: 120, step: 5 },
   brk: { min: 2, max: 30, step: 1 },
@@ -28,13 +26,10 @@ export const CUSTOM_LIMITS = {
 
 export const DEFAULT_MAX_CYCLES = 4;
 
-/** Legacy XP thresholds (L2528). Index i => level i+1. */
 export const XP_LEVELS = [0, 500, 1200, 2500, 4500, 7000, 10500, 15000, 21000, 30000, 50000] as const;
 
-/** XP earned per focus minute (legacy L2496). */
 export const XP_PER_MINUTE = 2;
 
-/** Legacy ranks by total completed sessions (L2591). */
 export const RANKS = [
   { name: 'NOVATO', min: 0 },
   { name: 'CONSTANTE', min: 5 },
@@ -43,17 +38,14 @@ export const RANKS = [
   { name: 'ARMA ACADÉMICA', min: 50 },
 ] as const;
 
-/** Legacy subject palette (L2837). */
 export const SUBJECT_COLORS = [
   '#00e5ff', '#ef1a2d', '#ff8000', '#b052ff', '#00d2be',
   '#008f7a', '#ff0055', '#00a3cc', '#a8101e', '#e67300',
 ] as const;
 
-/** Legacy subject icons (L2838). */
 export const SUBJECT_ICONS = ['📐', '🔬', '📊', '⚙️', '💻', '🧮', '🔭', '📡', '🧪', '📚', '🎯', '⚡', '🔧', '🧠', '📈'] as const;
 
 export const DEFAULT_SUBJECT_ICON = '📚';
-/** Colour used for "Sin materia" / deleted-subject buckets. */
 export const NEUTRAL_COLOR = '#64748b';
 export const DELETED_SUBJECT_COLOR = '#475569';
 
@@ -64,11 +56,9 @@ export interface ThemeDef {
   accent: string;
   accent2: string;
   livery: string;
-  /** RGB triple of the accent for rgba() usage. */
   rgb: [number, number, number];
 }
 
-/** Legacy THEMES (L2186) — 10 F1 constructor themes. */
 export const THEMES: ThemeDef[] = [
   { key: 'mercedes', name: 'Mercedes AMG', team: 'AMG PETRONAS', accent: '#00d2be', accent2: '#c0c0c0', livery: 'linear-gradient(90deg,#00d2be,#00a89a,#c0c0c0)', rgb: [0, 210, 190] },
   { key: 'ferrari', name: 'Scuderia Ferrari', team: 'SCUDERIA FERRARI', accent: '#e8002d', accent2: '#ffcc00', livery: 'linear-gradient(90deg,#e8002d,#c0001a,#ffcc00)', rgb: [232, 0, 45] },
@@ -84,7 +74,6 @@ export const THEMES: ThemeDef[] = [
 
 export const DEFAULT_THEME = 'mercedes';
 
-/** Legacy applyMode mapping (L2280) for pre-theme `mode` values. */
 const LEGACY_MODE_TO_THEME: Record<string, string> = {
   deepfocus: 'mercedes',
   survival: 'ferrari',
@@ -92,7 +81,6 @@ const LEGACY_MODE_TO_THEME: Record<string, string> = {
   standard: 'mclaren',
 };
 
-/** Resolves any stored theme/mode value to a valid theme definition. */
 export function resolveTheme(key: string | undefined | null): ThemeDef {
   const direct = THEMES.find((t) => t.key === key);
   if (direct) return direct;
@@ -105,25 +93,179 @@ export interface BackgroundDef {
   label: string;
   cat: string;
   url: string;
+  /** Atmospheric visual fallback rendered while loading or if remote URL is unavailable. */
+  fallbackGradient: string;
 }
 
-/** Legacy BG_OPTIONS (L3063). Remote images; they fail gracefully offline. */
+export const DEFAULT_BACKGROUND_ID = 'cyber';
+export const DEFAULT_CUSTOM_FALLBACK_GRADIENT =
+  'radial-gradient(ellipse 80% 60% at 25% 25%, rgba(0,210,190,0.22), transparent 65%), linear-gradient(155deg, #050a12 0%, #0a1420 50%, #03060c 100%)';
+
+/**
+ * Built-in backgrounds. Every URL verified HTTP 200 image/jpeg (fixed broken 404
+ * legacy `rain` URL) and paired with an atmospheric CSS gradient fallback.
+ */
 export const BACKGROUNDS: BackgroundDef[] = [
-  { id: 'none', label: 'NINGUNO', cat: 'básico', url: '' },
-  { id: 'cyber', label: 'LLUVIA CYBER', cat: 'cyberpunk', url: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1920&q=80' },
-  { id: 'city', label: 'CIUDAD NEÓN', cat: 'cyberpunk', url: 'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?w=1920&q=80' },
-  { id: 'space', label: 'ESPACIO PROFUNDO', cat: 'sci-fi', url: 'https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?w=1920&q=80' },
-  { id: 'dark', label: 'ACADEMIA OSCURA', cat: 'academia', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=1920&q=80' },
-  { id: 'forest', label: 'BOSQUE NOCTURNO', cat: 'naturaleza', url: 'https://images.unsplash.com/photo-1448375240586-882707db888b?w=1920&q=80' },
-  { id: 'mountain', label: 'MONTAÑA', cat: 'naturaleza', url: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1920&q=80' },
-  { id: 'rain', label: 'LLUVIA URBANA', cat: 'ambiente', url: 'https://images.unsplash.com/photo-1428348048484-6a71f8a5e561?w=1920&q=80' },
-  { id: 'desk', label: 'ESCRITORIO LOFI', cat: 'lofi', url: 'https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?w=1920&q=80' },
-  { id: 'cockpit', label: 'CABINA TÁCTICA', cat: 'sci-fi', url: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1920&q=80' },
-  { id: 'library', label: 'BIBLIOTECA', cat: 'academia', url: 'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?w=1920&q=80' },
-  { id: 'neon', label: 'CALLE NEÓN', cat: 'cyberpunk', url: 'https://images.unsplash.com/photo-1518005020951-eccb494ad742?w=1920&q=80' },
+  {
+    id: 'none',
+    label: 'NINGUNO',
+    cat: 'básico',
+    url: '',
+    fallbackGradient: 'linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%)',
+  },
+  {
+    id: 'cyber',
+    label: 'LLUVIA CYBER',
+    cat: 'cyberpunk',
+    url: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 20% 20%, rgba(0,229,255,0.22), transparent 60%), linear-gradient(160deg, #050918 0%, #0c1733 55%, #04070f 100%)',
+  },
+  {
+    id: 'city',
+    label: 'CIUDAD NEÓN',
+    cat: 'cyberpunk',
+    url: 'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 70% 25%, rgba(176,82,255,0.22), transparent 60%), linear-gradient(155deg, #090616 0%, #150e2b 55%, #05040c 100%)',
+  },
+  {
+    id: 'space',
+    label: 'ESPACIO PROFUNDO',
+    cat: 'sci-fi',
+    url: 'https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 50% 30%, rgba(54,113,198,0.24), transparent 65%), linear-gradient(180deg, #02040d 0%, #091229 60%, #010208 100%)',
+  },
+  {
+    id: 'dark',
+    label: 'ACADEMIA OSCURA',
+    cat: 'academia',
+    url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 30% 30%, rgba(180,120,60,0.2), transparent 65%), linear-gradient(160deg, #0c0906 0%, #1a120a 55%, #070503 100%)',
+  },
+  {
+    id: 'forest',
+    label: 'BOSQUE NOCTURNO',
+    cat: 'naturaleza',
+    url: 'https://images.unsplash.com/photo-1448375240586-882707db888b?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 40% 20%, rgba(0,145,105,0.24), transparent 62%), linear-gradient(165deg, #030b07 0%, #081c12 55%, #020705 100%)',
+  },
+  {
+    id: 'mountain',
+    label: 'MONTAÑA',
+    cat: 'naturaleza',
+    url: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 65% 25%, rgba(90,140,180,0.24), transparent 62%), linear-gradient(160deg, #050a10 0%, #0e1c2a 55%, #04070b 100%)',
+  },
+  {
+    id: 'rain',
+    label: 'LLUVIA URBANA',
+    cat: 'ambiente',
+    url: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 35% 30%, rgba(0,180,216,0.22), transparent 65%), linear-gradient(165deg, #040a12 0%, #0c1d2b 55%, #03070d 100%)',
+  },
+  {
+    id: 'desk',
+    label: 'ESCRITORIO LOFI',
+    cat: 'lofi',
+    url: 'https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 25% 35%, rgba(255,128,0,0.18), transparent 60%), linear-gradient(160deg, #0d0805 0%, #1c120c 55%, #080503 100%)',
+  },
+  {
+    id: 'cockpit',
+    label: 'CABINA TÁCTICA',
+    cat: 'sci-fi',
+    url: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 50% 40%, rgba(232,0,45,0.2), transparent 62%), linear-gradient(160deg, #0b0406 0%, #1a090d 55%, #060203 100%)',
+  },
+  {
+    id: 'library',
+    label: 'BIBLIOTECA',
+    cat: 'academia',
+    url: 'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 50% 25%, rgba(210,160,80,0.2), transparent 65%), linear-gradient(160deg, #0d0905 0%, #1e150c 55%, #080503 100%)',
+  },
+  {
+    id: 'neon',
+    label: 'CALLE NEÓN',
+    cat: 'cyberpunk',
+    url: 'https://images.unsplash.com/photo-1518005020951-eccb494ad742?w=1920&q=80',
+    fallbackGradient: 'radial-gradient(ellipse at 75% 25%, rgba(255,0,100,0.22), transparent 58%), radial-gradient(ellipse at 20% 70%, rgba(0,229,255,0.2), transparent 58%), linear-gradient(155deg, #080412 0%, #140a24 100%)',
+  },
 ];
 
-/** Legacy DEFAULT_QUOTES (L3503). */
+export interface SoundOptionDef<T extends string> {
+  id: T;
+  name: string;
+  description: string;
+}
+
+/** 5 procedural start sounds — short, gentle, minimalist, technological. */
+export const START_SOUNDS: SoundOptionDef<StartSoundId>[] = [
+  {
+    id: 'pulse-chime',
+    name: 'Pulso Armónico',
+    description: 'Seno cálido con destello de octava suave y decaimiento limpio',
+  },
+  {
+    id: 'telemetry-ping',
+    name: 'Ping de Telemetría',
+    description: 'Quinta ascendente minimalista con oscilador dual triangular',
+  },
+  {
+    id: 'pit-release',
+    name: 'Luz Verde',
+    description: 'Arpegio suave de 3 notas filtrado tipo cabina de salida',
+  },
+  {
+    id: 'glass-tap',
+    name: 'Cristal F1',
+    description: 'Toque vítreo por síntesis FM con armónico breve y cristalino',
+  },
+  {
+    id: 'cyber-lock',
+    name: 'Enganche Neural',
+    description: 'Acorde sutil filtrado con confirmación aguda de inicio',
+  },
+];
+
+/** 5 procedural completion alarms — loud, multi-layered, distinctive, distortion-free. */
+export const COMPLETION_SOUNDS: SoundOptionDef<CompletionSoundId>[] = [
+  {
+    id: 'apex-horn',
+    name: 'Sirena Apex',
+    description: 'Acorde de 3 capas (diente de sierra, triángulo y sub) en 3 ráfagas firmes',
+  },
+  {
+    id: 'sector-beacon',
+    name: 'Baliza de Sector',
+    description: 'Baliza bitonal de pit-wall con modulación FM en 4 pulsos de alta claridad',
+  },
+  {
+    id: 'checkered-fanfare',
+    name: 'Bandera a Cuadros',
+    description: 'Fanfarria armónica de 4 notas con bajo de octava y filtro resonante',
+  },
+  {
+    id: 'radar-klaxon',
+    name: 'Alerta de Radar',
+    description: 'Barrido dual sincronizado con modulación de amplitud en 3 ciclos',
+  },
+  {
+    id: 'chrono-bell',
+    name: 'Campana Crono',
+    description: 'Campana metálica por síntesis aditiva con 4 parciales resonantes',
+  },
+];
+
+export const DEFAULT_AUDIO_SETTINGS = {
+  soundEnabled: true,
+  startSoundEnabled: true,
+  completionSoundEnabled: true,
+  startSoundId: 'pulse-chime' as StartSoundId,
+  completionSoundId: 'apex-horn' as CompletionSoundId,
+  alarmRepeat: false,
+  volume: 0.75,
+};
+
 export const DEFAULT_QUOTES = [
   'La disciplina es elegir lo que quieres más por encima de lo que quieres ahora.',
   'No el momento perfecto. Solo el siguiente paso.',
@@ -145,10 +287,8 @@ export const DEFAULT_QUOTES = [
   'Construye el cerebro que merece el resultado.',
 ] as const;
 
-/** Legacy EXAM_TYPES (L3618). */
 export const EXAM_TYPES = ['Parcial', 'Recuperatorio', 'Final', 'TP', 'Entrega', 'Oral', 'Quiz', 'Otro'] as const;
 
-/** Legacy timezone list (L4036). */
 export const COMMON_TIMEZONES = [
   'America/Argentina/Buenos_Aires', 'America/Bogota', 'America/Lima', 'America/Santiago',
   'America/Mexico_City', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
@@ -157,32 +297,32 @@ export const COMMON_TIMEZONES = [
   'Pacific/Auckland', 'UTC',
 ] as const;
 
-/**
- * Defaults. The legacy app had two slightly different default objects
- * (L2169 on first load and L3199 on import). We use the import defaults
- * with the valid theme key, since 'deep-focus' is not a real theme.
- */
 export const DEFAULT_SETTINGS: Settings = {
   mode: 'mercedes',
   theme: 'mercedes',
   autostart: false,
   animations: true,
   glow: true,
-  selectedBg: 'cyber',
+  selectedBg: DEFAULT_BACKGROUND_ID,
   focusMin: 25,
   breakMin: 5,
   longBreakMin: 15,
   preset: 'popular',
-  soundEnabled: true,
-  volume: 0.7,
+  soundEnabled: DEFAULT_AUDIO_SETTINGS.soundEnabled,
+  startSoundEnabled: DEFAULT_AUDIO_SETTINGS.startSoundEnabled,
+  completionSoundEnabled: DEFAULT_AUDIO_SETTINGS.completionSoundEnabled,
+  startSoundId: DEFAULT_AUDIO_SETTINGS.startSoundId,
+  completionSoundId: DEFAULT_AUDIO_SETTINGS.completionSoundId,
+  alarmRepeat: DEFAULT_AUDIO_SETTINGS.alarmRepeat,
+  volume: DEFAULT_AUDIO_SETTINGS.volume,
   showQuotes: true,
   customQuotes: [],
+  customBackgrounds: [],
   lastSubject: '',
   examTimezone: 'auto',
 };
 
 export const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const;
 export const MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'] as const;
-/** Monday-first short labels. */
 export const WEEKDAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
 export const WEEKDAY_LETTER = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;

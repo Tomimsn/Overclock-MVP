@@ -1,12 +1,16 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Menu, Pause, PenLine, Play, RotateCcw, Square } from 'lucide-react';
+import { Bell, BellOff, Menu, Pause, PenLine, Play, RotateCcw, Square, VolumeX } from 'lucide-react';
+import { TimerAudioPopover } from '@/components/timer/TimerAudioPopover';
 import { Modal, Toggle } from '@/components/ui/Primitives';
-import { BACKGROUNDS, CUSTOM_LIMITS, PRESET_LABELS } from '@/domain/constants';
+import { CUSTOM_LIMITS, PRESET_LABELS } from '@/domain/constants';
 import {
   calculateRingDashOffset,
+  crossesMidnight,
+  formatTime24h,
   formatTimerDisplay,
+  getEstimatedCompletionMs,
   getPhaseLabel,
   getPresetDurations,
   TIMER_RING_CIRCUMFERENCE,
@@ -18,8 +22,12 @@ const PRESET_ORDER: PresetId[] = ['popular', 'medium', 'extended', 'custom'];
 
 export default function SessionPage() {
   const {
+    hydrated,
+    nowMs,
     data,
     timer,
+    alarmPlaying,
+    stopAlarm,
     sessionObjective,
     setSessionObjective,
     currentQuote,
@@ -35,9 +43,17 @@ export default function SessionPage() {
   } = useOverclock();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [audioPopoverOpen, setAudioPopoverOpen] = useState(false);
   const [quickDumpOpen, setQuickDumpOpen] = useState(false);
   const [quickDumpText, setQuickDumpText] = useState('');
+  const [clockNowMs, setClockNowMs] = useState<number>(nowMs);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep local wall-clock synced every second so paused/idle estimated completion time stays accurate
+  useEffect(() => {
+    const id = setInterval(() => setClockNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -50,7 +66,6 @@ export default function SessionPage() {
     return () => document.removeEventListener('mousedown', onOutside);
   }, [menuOpen]);
 
-  const activeBg = BACKGROUNDS.find((b) => b.id === data.settings.selectedBg);
   const selectedSubject = data.subjects.find((s) => s.id === data.settings.lastSubject);
   const durations = getPresetDurations(timer.preset, data.settings);
   const dashOffset = calculateRingDashOffset(timer.remainSec, timer.totalSec);
@@ -69,6 +84,15 @@ export default function SessionPage() {
         ? 'EN PAUSA'
         : 'LISTO';
 
+  // Estimated completion time derived strictly from TimerState + live wall clock
+  const estimatedEndMs = getEstimatedCompletionMs(timer, clockNowMs);
+  const estimatedTimeLabel = hydrated ? formatTime24h(estimatedEndMs) : '--:--';
+  const nextDay = hydrated && crossesMidnight(clockNowMs, estimatedEndMs);
+
+  const anySoundEnabled =
+    (data.settings.startSoundEnabled ?? data.settings.soundEnabled) ||
+    (data.settings.completionSoundEnabled ?? data.settings.soundEnabled);
+
   const handleSaveQuickDump = () => {
     if (quickDumpText.trim()) {
       addDumpNote(quickDumpText);
@@ -80,15 +104,6 @@ export default function SessionPage() {
 
   return (
     <div className="relative min-h-[calc(100vh-80px)] flex flex-col items-center">
-      {/* Background image overlay */}
-      {activeBg?.url && (
-        <div
-          className="fixed inset-0 md:left-12 opacity-[0.06] bg-cover bg-center pointer-events-none z-0"
-          style={{ backgroundImage: `url(${activeBg.url})` }}
-          aria-hidden="true"
-        />
-      )}
-
       <div className="relative z-10 w-full max-w-[820px] mx-auto flex flex-col items-center">
         {/* Top Row: Subject, Cycles, Live Status, Config Menu */}
         <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -286,7 +301,7 @@ export default function SessionPage() {
         </div>
 
         {/* Hero Progress Ring */}
-        <div className="flex flex-col items-center my-6">
+        <div className="flex flex-col items-center my-6 relative">
           <div className="relative w-[290px] h-[290px] sm:w-[360px] sm:h-[360px]">
             <svg viewBox="0 0 260 260" fill="none" className="w-full h-full oc-timer-svg">
               <circle cx="130" cy="130" r="126" stroke="var(--border)" strokeWidth="1" />
@@ -315,21 +330,85 @@ export default function SessionPage() {
               />
             </svg>
 
+            {/* Centered Timer Readout + Samsung-Clock-style [BELL] [ESTIMATED COMPLETION TIME] */}
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
               <div
-                className="font-hud text-[68px] sm:text-[84px] font-extrabold text-[var(--text)] tracking-[2px] leading-none"
+                className="font-hud text-[66px] sm:text-[82px] font-extrabold text-[var(--text)] tracking-[2px] leading-none"
                 data-testid="timer-display"
               >
                 {formatTimerDisplay(timer.remainSec)}
               </div>
+
               <div
-                className="font-mono-oc text-[13px] tracking-[5px] uppercase mt-2"
+                className="font-mono-oc text-[12px] sm:text-[13px] tracking-[5px] uppercase mt-2"
                 style={{ color: ringColor }}
               >
                 {getPhaseLabel(timer.phase)}
               </div>
+
+              {/* Centered [ BELL ICON ] [ ESTIMATED COMPLETION TIME ] */}
+              <div className="mt-3 pointer-events-auto flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => setAudioPopoverOpen((o) => !o)}
+                  aria-expanded={audioPopoverOpen}
+                  aria-label={`Hora estimada de finalización ${estimatedTimeLabel}${nextDay ? ' (mañana)' : ''}. Abrir ajustes de sonido`}
+                  title="Ajustes rápidos de sonido del temporizador"
+                  data-testid="timer-eta-control"
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-[2px] border transition-colors cursor-pointer ${
+                    audioPopoverOpen
+                      ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--text)]'
+                      : 'border-transparent hover:border-[var(--border2)] hover:bg-[var(--surface2)] text-[var(--text2)]'
+                  }`}
+                >
+                  {anySoundEnabled ? (
+                    <Bell
+                      size={13}
+                      strokeWidth={1.8}
+                      className="shrink-0 text-[var(--accent)] opacity-85"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <BellOff
+                      size={13}
+                      strokeWidth={1.8}
+                      className="shrink-0 text-[var(--text3)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className="font-mono-oc text-[13px] sm:text-[14px] font-medium tracking-[2px] leading-none text-[var(--text2)]"
+                    data-testid="timer-eta-time"
+                  >
+                    {estimatedTimeLabel}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
+
+          {/* Quick Audio Popover anchored cleanly below the timer center */}
+          {audioPopoverOpen && (
+            <div className="absolute top-[210px] sm:top-[245px] left-1/2 -translate-x-1/2 z-40">
+              <TimerAudioPopover
+                open={audioPopoverOpen}
+                onClose={() => setAudioPopoverOpen(false)}
+              />
+            </div>
+          )}
+
+          {/* Direct Stop Alarm button when completion alarm is actively sounding */}
+          {alarmPlaying && (
+            <button
+              type="button"
+              onClick={stopAlarm}
+              data-testid="stop-alarm-btn"
+              className="mt-4 oc-btn oc-btn-danger animate-pulse !px-5 !py-2"
+            >
+              <VolumeX size={15} />
+              DETENER ALARMA
+            </button>
+          )}
 
           {/* Controls: Reset Phase | Play / Pause | Abort Mission */}
           <div className="flex items-center gap-5 mt-8">

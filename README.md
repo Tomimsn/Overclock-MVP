@@ -7,13 +7,13 @@ A local-first, dark Formula 1 telemetry-inspired study productivity application 
 ## Core Features
 
 - **Centro de Mando (`/`)** — Dashboard with total focus time, completed sessions, focus score, level/XP progression, 10-segment momentum bar, active calendar-week mini chart, recent sessions, subject distribution doughnut with informative tooltips, and live upcoming exam countdowns.
-- **Sesión de Enfoque (`/session`)** — Drift-free timestamp-based Pomodoro timer with 4 presets (`POPULAR`, `MEDIO`, `EXTENDIDO`, `PERSONALIZADO`), Start / Pause / Resume / Reset Phase / Abort Cycle controls, SVG progress ring, cycle indicators, subject selector, session objective, procedural Web Audio API sound alerts, motivational quotes, wallpapers, and floating Quick Brain Dump modal.
+- **Sesión de Enfoque (`/session`)** — Drift-free timestamp-based Pomodoro timer with 4 presets (`POPULAR`, `MEDIO`, `EXTENDIDO`, `PERSONALIZADO`), Start / Pause / Resume / Reset Phase / Abort Cycle controls, SVG progress ring, centered **Estimated Completion Time** (`[Bell] HH:MM` in 24-hour format with midnight rollover & real-time paused recalculation), bell quick-access audio popover, cycle indicators, subject selector, session objective, procedural Web Audio API sound engine with optional repeating alarms + stop button, motivational quotes, persistent wallpapers, and floating Quick Brain Dump modal.
 - **Telemetría (`/telemetry`)** — Real-time derived telemetry cards, accurate Monday–Sunday weekly focus chart, subject distribution pie chart with detailed hover tooltips (name, duration, percentage, session count), 52-week local-date heatmap, 14-day trend line, and sessions-by-subject bar chart.
 - **Materias (`/subjects`)** — Full Create, Edit, and Delete subject management with 10 F1-inspired colors, 15 icons, live session-derived metrics, and safe orphaned-reference handling.
 - **Descarga Mental (`/dump`)** — Frictionless thought capture with Pin, Explore Later, Complete, Delete, and filter views.
 - **Calendario (`/calendar`)** — Monthly calendar navigation with local-date boundaries, monthly totals, active-day indicators, and per-day session inspection.
 - **Exámenes (`/exams`)** — Upcoming, History, and Exam Notes tabs, custom exam types, IANA timezone-accurate countdowns, grade tracking, and grade average bar.
-- **Configuración (`/settings`)** — 10 F1 constructor themes (Mercedes AMG, Ferrari, Red Bull, McLaren, Aston Martin, Alpine, Williams, Haas, Kick Sauber, Visa Cash App RB), working Animation & Glow toggles, Web Audio sound controls, session backgrounds, custom quotes, 8 reactive achievements, timezone selector, and validated JSON Export / Import (Replace or Merge) / Stats Reset.
+- **Configuración (`/settings`)** — 10 F1 constructor themes (Mercedes AMG, Ferrari, Red Bull, McLaren, Aston Martin, Alpine, Williams, Haas, Kick Sauber, Visa Cash App RB), working Animation & Glow toggles, **Procedural Web Audio System** (5 distinct start sounds + 5 multi-layered completion alarms, per-sound preview, volume, alarm repeat, independent toggles, restore defaults), **Custom Background Gallery** (all 12 built-in wallpapers with fallback gradients, preview-before-apply, static image upload stored in IndexedDB, external HTTPS URL probe & validation, delete & restore default, global persistence across routes), custom quotes, 8 reactive achievements, timezone selector, and validated JSON Export / Import (Replace or Merge) / Stats Reset.
 - **Atmospheric Visual Engine & PWA** — Theme-reactive canvas telemetry grid, visibility-aware particle field, radial fog volumes, scanline, manifest, and lightweight offline service worker.
 
 ---
@@ -25,7 +25,7 @@ A local-first, dark Formula 1 telemetry-inspired study productivity application 
 - **Icons & Charts:** Lucide React, Chart.js
 - **Fonts (bundled locally):** `@fontsource/barlow-condensed`, `@fontsource/ibm-plex-mono`
 - **Validation:** Zod v4
-- **Persistence:** Local-first `localStorage` preserving legacy `oc_*` keys
+- **Persistence:** Local-first `localStorage` preserving legacy `oc_*` keys + `IndexedDB` (`overclock_media_db`) for uploaded custom background images
 - **Testing:** Vitest, React Testing Library, jsdom, Playwright
 
 ---

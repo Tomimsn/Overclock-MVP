@@ -3,13 +3,13 @@
 import React, { useEffect } from 'react';
 import { Toast } from '@/components/ui/Primitives';
 import { AtmosphericEngine } from '@/components/visual-engine/AtmosphericEngine';
+import { BackgroundLayer } from '@/components/visual-engine/BackgroundLayer';
 import { OverclockProvider, useOverclock } from '@/state/OverclockContext';
 import { Sidebar } from './Sidebar';
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const { toastMessage } = useOverclock();
 
-  // Register lightweight PWA service worker when supported
   useEffect(() => {
     if (
       typeof window !== 'undefined' &&
@@ -22,6 +22,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <BackgroundLayer />
       <AtmosphericEngine />
       <div className="oc-app">
         <Sidebar />

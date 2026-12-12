@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Download, Play, RotateCcw, Upload, X } from 'lucide-react';
+import { Download, RotateCcw, Upload, X } from 'lucide-react';
+import { AudioSettingsPanel } from '@/components/settings/AudioSettingsPanel';
+import { BackgroundManager } from '@/components/settings/BackgroundManager';
 import { HudHeader, Modal, Panel, Tag, Toggle } from '@/components/ui/Primitives';
 import { ACHIEVEMENTS } from '@/domain/achievements';
-import { BACKGROUNDS, COMMON_TIMEZONES, THEMES } from '@/domain/constants';
+import { COMMON_TIMEZONES, THEMES } from '@/domain/constants';
 import { formatDuration, resolveTimezone, toDateKey } from '@/domain/dates';
 import { parseBackupJson, type ParsedBackup } from '@/domain/schemas';
 import { deriveAllStats } from '@/domain/stats';
@@ -18,7 +20,6 @@ export default function SettingsPage() {
     applyTheme,
     addCustomQuote,
     deleteCustomQuote,
-    testSound,
     buildExportPayload,
     applyImport,
     resetStats,
@@ -95,8 +96,6 @@ export default function SettingsPage() {
     subjectsCount: data.subjects.length,
     notesCount: data.notes.length,
   };
-
-  const volPercent = Math.round((data.settings.volume ?? 0.7) * 100);
 
   const previewDerived = pendingBackup
     ? deriveAllStats(pendingBackup.backup.data.sessions, pendingBackup.backup.data.subjects)
@@ -205,102 +204,11 @@ export default function SettingsPage() {
             </div>
           </Panel>
 
-          {/* Sound */}
-          <Panel title="SONIDO">
-            <div className="divide-y divide-[var(--border)]">
-              <div className="flex items-center justify-between py-3">
-                <div>
-                  <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
-                    Sonidos del Sistema
-                  </div>
-                  <div className="font-mono-oc text-[10px] text-[var(--text3)]">
-                    Alertas sonoras procedurales (Web Audio API)
-                  </div>
-                </div>
-                <Toggle
-                  checked={data.settings.soundEnabled}
-                  onChange={(checked) => updateSettings({ soundEnabled: checked })}
-                  ariaLabel="Sonidos del sistema"
-                />
-              </div>
+          {/* Procedural Audio System */}
+          <AudioSettingsPanel />
 
-              <div className="flex items-center justify-between gap-4 py-3">
-                <div>
-                  <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
-                    Volumen
-                  </div>
-                  <div className="font-mono-oc text-[10px] text-[var(--text3)]">
-                    {volPercent}%
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Volumen del sistema"
-                  className="oc-range !w-[140px]"
-                  min={0}
-                  max={100}
-                  value={volPercent}
-                  onChange={(e) =>
-                    updateSettings({ volume: Number(e.target.value) / 100 })
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between py-3">
-                <div>
-                  <div className="font-hud text-[14px] font-bold tracking-wide text-[var(--text)]">
-                    Probar Sonido
-                  </div>
-                  <div className="font-mono-oc text-[10px] text-[var(--text3)]">
-                    Reproducir muestra de alerta
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={testSound}
-                  className="oc-btn oc-btn-ghost text-[11px]"
-                >
-                  <Play size={12} fill="currentColor" />
-                  PROBAR
-                </button>
-              </div>
-            </div>
-          </Panel>
-
-          {/* Session Backgrounds */}
-          <Panel title="FONDO DE SESIÓN">
-            <div className="grid grid-cols-3 gap-2">
-              {BACKGROUNDS.map((bg) => {
-                const active = data.settings.selectedBg === bg.id;
-                return (
-                  <button
-                    key={bg.id}
-                    type="button"
-                    onClick={() => updateSettings({ selectedBg: bg.id })}
-                    className={`rounded-[2px] border p-2 text-center cursor-pointer transition-all bg-[var(--bg3)] ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent-glow)]'
-                        : 'border-[var(--border)] hover:border-[var(--border2)]'
-                    }`}
-                  >
-                    {bg.url ? (
-                      <div
-                        className="w-full h-9 rounded-[1px] bg-cover bg-center mb-1.5"
-                        style={{ backgroundImage: `url(${bg.url})` }}
-                      />
-                    ) : (
-                      <div className="w-full h-9 rounded-[1px] bg-[var(--bg4)] mb-1.5 flex items-center justify-center font-mono-oc text-[9px] text-[var(--text3)]">
-                        NINGUNO
-                      </div>
-                    )}
-                    <div className="font-mono-oc text-[9px] tracking-wider text-[var(--text2)] truncate">
-                      {bg.label}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </Panel>
+          {/* Custom & Built-in Background System */}
+          <BackgroundManager />
         </div>
 
         {/* RIGHT COLUMN */}

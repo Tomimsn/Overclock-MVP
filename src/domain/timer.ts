@@ -258,3 +258,41 @@ export function calculateRingDashOffset(remainSec: number, totalSec: number): nu
   const progress = totalSec > 0 ? Math.min(1, Math.max(0, remainSec / totalSec)) : 1;
   return TIMER_RING_CIRCUMFERENCE * (1 - progress);
 }
+
+/**
+ * Computes the exact estimated local completion timestamp (epoch ms)
+ * directly from the real TimerState:
+ * - running -> uses locked target `endTimeMs`
+ * - paused  -> `nowMs + pausedRemainMs` (shifts forward while paused)
+ * - idle    -> `nowMs + remainSec * 1000` (updates immediately on duration/preset/reset changes)
+ */
+export function getEstimatedCompletionMs(state: TimerState, nowMs: number): number {
+  if (state.status === 'running' && state.endTimeMs !== null) {
+    return state.endTimeMs;
+  }
+  if (state.status === 'paused' && state.pausedRemainMs !== null) {
+    return nowMs + Math.max(0, state.pausedRemainMs);
+  }
+  const secs = state.remainSec > 0 ? state.remainSec : state.totalSec;
+  return nowMs + Math.max(0, secs) * 1000;
+}
+
+/** Formats an epoch timestamp in local 24-hour `HH:MM` format (e.g. `14:45`, `00:10`). */
+export function formatTime24h(epochMs: number): string {
+  const d = new Date(epochMs);
+  if (Number.isNaN(d.getTime())) return '--:--';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/** Returns true when `targetMs` falls on a later local calendar day than `nowMs`. */
+export function crossesMidnight(nowMs: number, targetMs: number): boolean {
+  const start = new Date(nowMs);
+  const end = new Date(targetMs);
+  return (
+    end.getFullYear() !== start.getFullYear() ||
+    end.getMonth() !== start.getMonth() ||
+    end.getDate() !== start.getDate()
+  );
+}

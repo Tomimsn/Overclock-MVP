@@ -1,29 +1,62 @@
 /**
  * Zod validation schemas for persisted data and JSON backup import/export.
- *
- * Security & compatibility goals:
- * - Strict type validation for user-controlled imports (prevents malformed payloads,
- *   prototype pollution keys, invalid hex colors, negative durations).
- * - Full backward compatibility with:
- *   1. Versioned v1.0.0 backup envelope (`{ version, appName, exportedAt, data }`)
- *   2. Legacy pre-v1 flat backup (`{ sessions, subjects, notes, stats, settings, achievements }`)
- *   3. Real user backup `overclock_backup_2026-12-11.json` (including legacy `theme: "deep-focus"`).
  */
 import { z } from 'zod';
 import {
   BACKGROUNDS,
+  DEFAULT_AUDIO_SETTINGS,
   DEFAULT_MAX_CYCLES,
   DEFAULT_SETTINGS,
   DEFAULT_SUBJECT_ICON,
   resolveTheme,
   SUBJECT_COLORS,
 } from './constants';
-import type { AppData, DumpNote, Exam, ExamNote, Session, Settings, Subject } from './types';
+import type {
+  AppData,
+  CustomBackgroundMeta,
+  DumpNote,
+  Exam,
+  ExamNote,
+  Session,
+  Settings,
+  Subject,
+} from './types';
 
 export const BACKUP_VERSION = '1.0.0';
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const VALID_BG_IDS = new Set(BACKGROUNDS.map((b) => b.id));
+const CUSTOM_BG_ID_RE = /^custom_bg_[a-zA-Z0-9_-]{4,64}$/;
+
+export function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export const startSoundIdSchema = z
+  .enum(['pulse-chime', 'telemetry-ping', 'pit-release', 'glass-tap', 'cyber-lock'])
+  .catch(DEFAULT_AUDIO_SETTINGS.startSoundId);
+
+export const completionSoundIdSchema = z
+  .enum(['apex-horn', 'sector-beacon', 'checkered-fanfare', 'radar-klaxon', 'chrono-bell'])
+  .catch(DEFAULT_AUDIO_SETTINGS.completionSoundId);
+
+export const customBackgroundSchema = z
+  .object({
+    id: z.string().regex(CUSTOM_BG_ID_RE),
+    label: z.string().trim().min(1).max(80),
+    source: z.enum(['upload', 'url']),
+    url: z.string().max(2048).optional(),
+    mimeType: z.string().max(64).optional(),
+    createdAt: z.string().catch(() => new Date().toISOString()),
+  })
+  .refine((bg) => (bg.source === 'url' ? Boolean(bg.url && isSafeHttpUrl(bg.url)) : true), {
+    message: 'Invalid URL background',
+  });
 
 export const sessionSchema = z.object({
   id: z.union([z.number(), z.string()]),
@@ -91,9 +124,15 @@ export const settingsSchema = z
     longBreakMin: z.number().finite().min(1).max(90).optional(),
     preset: presetSchema.optional(),
     soundEnabled: z.boolean().optional(),
+    startSoundEnabled: z.boolean().optional(),
+    completionSoundEnabled: z.boolean().optional(),
+    startSoundId: startSoundIdSchema.optional(),
+    completionSoundId: completionSoundIdSchema.optional(),
+    alarmRepeat: z.boolean().optional(),
     volume: z.number().finite().min(0).max(1).optional(),
     showQuotes: z.boolean().optional(),
     customQuotes: z.array(z.string().max(500)).optional(),
+    customBackgrounds: z.array(z.unknown()).optional(),
     lastSubject: z.string().optional(),
     examTimezone: z.string().optional(),
     maxCycles: z.number().int().min(1).max(10).optional(),
@@ -105,10 +144,30 @@ export function normalizeSettings(raw: unknown): Settings {
   const input = parsed.success ? parsed.data : {};
 
   const resolvedTheme = resolveTheme(input.theme ?? input.mode);
+
+  const customBackgrounds: CustomBackgroundMeta[] = [];
+  if (Array.isArray(input.customBackgrounds)) {
+    const seen = new Set<string>();
+    for (const item of input.customBackgrounds) {
+      const res = customBackgroundSchema.safeParse(item);
+      if (res.success && !seen.has(res.data.id)) {
+        seen.add(res.data.id);
+        customBackgrounds.push(res.data);
+      }
+    }
+  }
+
+  const validCustomIds = new Set(customBackgrounds.map((bg) => bg.id));
+  const rawBg = input.selectedBg;
   const selectedBg =
-    input.selectedBg && VALID_BG_IDS.has(input.selectedBg)
-      ? input.selectedBg
+    rawBg && (VALID_BG_IDS.has(rawBg) || validCustomIds.has(rawBg))
+      ? rawBg
       : DEFAULT_SETTINGS.selectedBg;
+
+  const legacySound = input.soundEnabled ?? DEFAULT_AUDIO_SETTINGS.soundEnabled;
+  const startSoundEnabled = input.startSoundEnabled ?? legacySound;
+  const completionSoundEnabled = input.completionSoundEnabled ?? legacySound;
+  const soundEnabled = startSoundEnabled || completionSoundEnabled;
 
   return {
     mode: resolvedTheme.key,
@@ -121,10 +180,16 @@ export function normalizeSettings(raw: unknown): Settings {
     breakMin: input.breakMin ?? DEFAULT_SETTINGS.breakMin,
     longBreakMin: input.longBreakMin ?? DEFAULT_SETTINGS.longBreakMin,
     preset: input.preset ?? DEFAULT_SETTINGS.preset,
-    soundEnabled: input.soundEnabled ?? DEFAULT_SETTINGS.soundEnabled,
-    volume: input.volume ?? DEFAULT_SETTINGS.volume,
+    soundEnabled,
+    startSoundEnabled,
+    completionSoundEnabled,
+    startSoundId: input.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
+    completionSoundId: input.completionSoundId ?? DEFAULT_AUDIO_SETTINGS.completionSoundId,
+    alarmRepeat: input.alarmRepeat ?? DEFAULT_AUDIO_SETTINGS.alarmRepeat,
+    volume: input.volume ?? DEFAULT_AUDIO_SETTINGS.volume,
     showQuotes: input.showQuotes ?? DEFAULT_SETTINGS.showQuotes,
     customQuotes: input.customQuotes ?? [...DEFAULT_SETTINGS.customQuotes],
+    customBackgrounds,
     lastSubject: input.lastSubject ?? DEFAULT_SETTINGS.lastSubject,
     examTimezone: input.examTimezone ?? DEFAULT_SETTINGS.examTimezone,
     maxCycles: input.maxCycles ?? DEFAULT_MAX_CYCLES,
@@ -159,10 +224,6 @@ export type BackupParseResult =
   | { ok: true; backup: ParsedBackup }
   | { ok: false; error: string };
 
-/**
- * Parses and validates an imported JSON string against both v1.0.0 versioned
- * envelopes and legacy flat backups.
- */
 export function parseBackupJson(rawText: string): BackupParseResult {
   let parsed: unknown;
   try {
@@ -271,11 +332,12 @@ function dedupeByKey<T>(base: T[], incoming: T[], keyOf: (item: T) => string): T
   return Array.from(map.values());
 }
 
-/**
- * Merges incoming backup data with current data without overwriting existing records.
- * Deduplicates by item ID (and session timestamp fallback).
- */
 export function mergeAppData(current: AppData, incoming: AppData): AppData {
+  const mergedCustomBgs = dedupeByKey(
+    current.settings.customBackgrounds ?? [],
+    incoming.settings.customBackgrounds ?? [],
+    (b) => b.id,
+  );
   return {
     sessions: dedupeByKey(current.sessions, incoming.sessions, (s) => `${s.id}::${s.timestamp}`),
     subjects: dedupeByKey(current.subjects, incoming.subjects, (s) => s.id),
@@ -285,6 +347,7 @@ export function mergeAppData(current: AppData, incoming: AppData): AppData {
     achievements: Array.from(new Set([...current.achievements, ...incoming.achievements])),
     settings: {
       ...current.settings,
+      customBackgrounds: mergedCustomBgs,
       customQuotes: Array.from(
         new Set([...current.settings.customQuotes, ...incoming.settings.customQuotes]),
       ),
