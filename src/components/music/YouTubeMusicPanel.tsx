@@ -1,0 +1,199 @@
+'use client';
+
+import React, { useState } from 'react';
+import { AlertTriangle, BookmarkPlus, ExternalLink, Info, Link2, Trash2 } from 'lucide-react';
+import { Panel, Tag } from '@/components/ui/Primitives';
+import { useMusic } from '@/state/MusicContext';
+
+/**
+ * Official YouTube Music Integration.
+ * - Embeds via `https://www.youtube-nocookie.com/embed/...` ONLY for reliably
+ *   embeddable video IDs and public playlists (`PL...`, `OLAK5uy_...`).
+ * - Provides an honest external fallback for unsupported URLs (personalized radio
+ *   mixes `RD*`, Liked Music `LM`, library/channel pages).
+ */
+export function YouTubeMusicPanel() {
+  const { prefs, loadYouTubeUrl, saveFavoriteItem, clearExternalActive } = useMusic();
+
+  const [urlInput, setUrlInput] = useState('');
+  const [titleInput, setTitleInput] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const active = prefs.activeYouTube;
+
+  const handleLoad = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const res = loadYouTubeUrl(urlInput, titleInput);
+    if (!res.ok) {
+      setError(res.error ?? 'Enlace de YouTube Music inválido.');
+      return;
+    }
+    setUrlInput('');
+    setTitleInput('');
+  };
+
+  return (
+    <div className="space-y-4">
+      <Panel
+        title="YOUTUBE MUSIC — INTEGRACIÓN OFICIAL"
+        action={<Tag variant="red">YOUTUBE EMBED / EXTERNO</Tag>}
+      >
+        <form onSubmit={handleLoad} className="space-y-2.5">
+          <div className="oc-label flex items-center gap-1.5">
+            <Link2 size={11} />
+            PEGA UN ENLACE DE YOUTUBE MUSIC O YOUTUBE
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px_auto] gap-2">
+            <input
+              type="text"
+              aria-label="URL de YouTube Music"
+              className="oc-input"
+              placeholder="https://music.youtube.com/watch?v=... o playlist?list=PL..."
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+            />
+            <input
+              type="text"
+              aria-label="Nombre personalizado de YouTube Music"
+              className="oc-input"
+              placeholder="Nombre (opcional)"
+              value={titleInput}
+              onChange={(e) => setTitleInput(e.target.value)}
+            />
+            <button type="submit" className="oc-btn oc-btn-primary whitespace-nowrap">
+              CARGAR ENLACE
+            </button>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-[3px] border border-[rgba(239,68,68,0.35)] bg-[var(--red-glow)] px-3 py-2 font-mono-oc text-[11px] text-[var(--red)] flex items-center gap-2"
+            >
+              <AlertTriangle size={14} className="shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+        </form>
+
+        {/* Active YouTube Music Embed OR Honest External Fallback */}
+        <div className="mt-4">
+          {active ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-hud text-[15px] font-bold text-[var(--text)] truncate">
+                    {active.title}
+                  </div>
+                  <div className="font-mono-oc text-[10px] text-[var(--text3)] uppercase">
+                    YouTube Music · {active.embeddable ? active.kind : 'solo apertura externa'}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => saveFavoriteItem(active)}
+                    className="oc-btn oc-btn-outline !py-1 !px-2.5 !min-h-[30px] !text-[10px]"
+                  >
+                    <BookmarkPlus size={12} />
+                    GUARDAR FAVORITO
+                  </button>
+                  <a
+                    href={active.originalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="oc-btn oc-btn-ghost !py-1 !px-2.5 !min-h-[30px] !text-[10px]"
+                  >
+                    <ExternalLink size={12} />
+                    ABRIR EN YT MUSIC
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => clearExternalActive('youtube')}
+                    aria-label="Quitar reproductor de YouTube Music"
+                    className="oc-btn oc-btn-danger !py-1 !px-2 !min-h-[30px] !text-[10px]"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              </div>
+
+              {active.embeddable && active.embedUrl ? (
+                <div className="w-full aspect-video max-h-[380px] rounded-[6px] overflow-hidden border border-[var(--border2)] bg-black">
+                  <iframe
+                    title={`YouTube Music Embed: ${active.title}`}
+                    src={active.embedUrl}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    loading="lazy"
+                    data-testid="youtube-embed-iframe"
+                    className="w-full h-full border-0"
+                  />
+                </div>
+              ) : (
+                <div
+                  data-testid="youtube-external-fallback"
+                  className="rounded-[4px] border border-[rgba(245,158,11,0.35)] bg-[var(--amber-glow)] p-5 space-y-3"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle size={18} className="text-[var(--amber)] shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="font-hud text-[14px] font-extrabold tracking-wider text-[var(--text)] uppercase">
+                        Este enlace requiere apertura externa en YouTube Music
+                      </div>
+                      <p className="font-mono-oc text-[11px] text-[var(--text2)] leading-relaxed">
+                        {active.fallbackReason ??
+                          'Este enlace de YouTube Music no puede embeberse de forma oficial.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={active.originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="oc-btn oc-btn-primary !text-[11px]"
+                    >
+                      <ExternalLink size={13} />
+                      ABRIR EN YOUTUBE MUSIC
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => saveFavoriteItem(active)}
+                      className="oc-btn oc-btn-outline !text-[11px]"
+                    >
+                      <BookmarkPlus size={13} />
+                      GUARDAR EN FAVORITOS
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-[4px] border border-dashed border-[var(--border2)] bg-[var(--bg3)] py-10 px-4 text-center">
+              <p className="font-hud text-[15px] font-bold text-[var(--text)]">
+                Ningún enlace de YouTube Music cargado
+              </p>
+              <p className="font-mono-oc text-[11px] text-[var(--text3)] mt-1 max-w-[460px] mx-auto">
+                Compatible con pistas (<code>watch?v=...</code>, <code>youtu.be/...</code>) y
+                playlists públicas (<code>list=PL...</code>). Las mezclas automáticas (
+                <code>RD*</code>) o listas privadas se abren de forma segura en YouTube Music.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Transparent capability notice */}
+        <div className="mt-4 rounded-[3px] border border-[var(--border)] bg-[var(--bg3)] p-3 flex items-start gap-2 font-mono-oc text-[10px] text-[var(--text3)] leading-relaxed">
+          <Info size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
+          <span>
+            Algunos sellos discográficos desactivan la inserción de canciones individuales en
+            reproductores externos. Si ves un aviso de reproducción restringida dentro del iframe,
+            usa el botón <strong>ABRIR EN YT MUSIC</strong>.
+          </span>
+        </div>
+      </Panel>
+    </div>
+  );
+}

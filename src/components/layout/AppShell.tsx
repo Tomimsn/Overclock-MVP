@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import { MiniMusicPlayer } from '@/components/music/MiniMusicPlayer';
 import { Toast } from '@/components/ui/Primitives';
 import { AtmosphericEngine } from '@/components/visual-engine/AtmosphericEngine';
 import { BackgroundLayer } from '@/components/visual-engine/BackgroundLayer';
+import { MusicProvider } from '@/state/MusicContext';
 import { OverclockProvider, useOverclockData } from '@/state/OverclockContext';
 import { Sidebar } from './Sidebar';
 
@@ -28,6 +30,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         <Sidebar />
         <main className="oc-main">{children}</main>
       </div>
+      <MiniMusicPlayer />
       <Toast message={toastMessage} />
     </>
   );
@@ -36,7 +39,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <OverclockProvider>
-      <AppShellInner>{children}</AppShellInner>
+      <MusicProvider>
+        <AppShellInner>{children}</AppShellInner>
+      </MusicProvider>
     </OverclockProvider>
   );
 }

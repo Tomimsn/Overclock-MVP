@@ -2,6 +2,16 @@
 
 All notable changes in the OVERCLOCK migration and subsequent improvements are documented in this file.
 
+## [2.3.0] — 2026-12-12
+
+### OVERCLOCK Music — Native Ambient Player & External Integrations
+- **OVERCLOCK Ambient (Native):** Added 6 original royalty-free (CC0) seamlessly loopable stereo ambient/lo-fi/focus tracks synthesized locally into WAV Blobs (`src/services/ambient-synth.ts`), played via a singleton native `HTMLAudioElement` controller (`src/services/music-engine.ts`) with collections, shuffle, next/previous, loop, independent volume, and mute.
+- **User Audio Uploads (IndexedDB):** Added `src/storage/music-db.ts` supporting MP3, OGG, WAV, M4A, AAC, WEBM, and FLAC up to 50 MB stored as Blobs in `overclock_music_db` (with safe in-memory fallback), graceful missing-file detection, and track deletion.
+- **Spotify Embed:** Added official `open.spotify.com/embed` integration (`SpotifyEmbedPanel.tsx`, `parseSpotifyUrl`) supporting tracks, albums, playlists, localized paths, and `spotify:` URIs with theme-aware dark/light embeds and favorite saving.
+- **YouTube Music Integration:** Added official `youtube-nocookie.com/embed` support (`YouTubeMusicPanel.tsx`, `parseYouTubeMusicUrl`) for reliably embeddable tracks and public playlists (`PL...`, `OLAK5uy_...`) plus honest external-open fallbacks for dynamic radio mixes (`RD*`), personal playlists (`LM`/`LL`/`WL`), and browse/channel pages.
+- **Unified Single Active Source & Persistent Compact Player:** Added `MusicProvider` (`src/state/MusicContext.tsx`) enforcing single-source playback, autoplay-safe startup restore with a non-intrusive resume banner, a global Opera GX-inspired collapsible `MiniMusicPlayer` (`src/components/music/MiniMusicPlayer.tsx`), and the dedicated `/music` page (`src/app/music/page.tsx`) added to sidebar navigation.
+- **Pomodoro Alarm Ducking:** Integrated smooth, race-free automatic ambient music volume reduction during Pomodoro completion alarms with clean restoration afterward — completely independent of Pomodoro alarm volume and unaffected by Pomodoro pause.
+
 ## [2.2.0] — 2026-12-12
 
 ### Today's Overview Homepage (`/`) & Daily Goal

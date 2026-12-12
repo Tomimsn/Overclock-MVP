@@ -1,17 +1,17 @@
 # OVERCLOCK — Project State
 
 **Last updated:** 2026-12-12
-**Current phase:** Complete — Today's Overview, Performance Optimization, Responsive Polish & Token-Based Theme Overhaul Verified
+**Current phase:** Complete — Migration, Improvements, Daily Overview, Theme Overhaul & OVERCLOCK Music Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has completed the full migration, Background/Audio/Timer upgrades, and the **Today's Overview homepage**, **performance optimization**, **responsive polish**, and **centralized theme overhaul**.
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has completed the full migration, Background/Audio/Timer upgrades, Today's Overview + Theme Overhaul, and the **OVERCLOCK Music** environment (Native Ambient Player + IndexedDB uploads + Spotify Embed + YouTube Music + Persistent Compact Player + Pomodoro Alarm Ducking).
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (12 test files, 62/62 tests passing)
-- **Production Build (`npm run build`):** PASS (10/10 static routes prerendered)
-- **Live Server Route Smoke Check:** PASS (all core routes returning HTTP 200)
+- **Unit & Integration Tests (`npm run test`):** PASS (15 test files, 76/76 tests passing)
+- **Production Build (`npm run build`):** PASS (11/11 static routes prerendered including `/music`)
+- **Live Server Route Smoke Check:** PASS (all 9 pages returning HTTP 200)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
 
 ## Stack
@@ -26,17 +26,18 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has c
 ## Architecture
 
 - `legacy/overclock_exams.html` — untouched behavioral reference (SHA-256 verified)
-- `src/domain/` — pure types, centralized token-driven themes (`themes.ts` — 18 dark & light themes, zero screen tint overlays), constants, date/timezone engine, stats/telemetry + Today's Overview derivations (`deriveDailyOverview`), achievements, timestamp timer state machine + 24h estimated completion time, exam status/countdown, Zod validation & backup merge
-- `src/storage/` — isolated `localStorage` repository (`oc_*` keys + write-through `oc_stats` legacy cache) + IndexedDB static image blob store (`background-db.ts` using `overclock_media_db` with safe in-memory fallback)
-- `src/services/` — Web Audio API procedural sound synthesizer (`ProceduralAudioEngine` with `DynamicsCompressorNode`, 5 gentle start sounds, 5 multi-layered completion alarms, optional alarm repeat & `stopAll()`) & quote rotator
-- `src/state/` — Split `OverclockProvider` (`OverclockDataContext`, `TimerStatusContext`, `OverclockTimerContext`) isolating 1-second timer ticks from non-timer pages, charts, and visual layers, plus midnight-only `todayKey` rollovers
-- `src/components/` — F1 tactical UI primitives, memoized telemetry sidebar, global `BackgroundLayer` + lightweight structural `AtmosphericEngine` (zero color fog overlays), in-place updating theme-aware Chart.js visualizations, memoized visibility-aware `ExamCountdown`, `TimerAudioPopover`, `AudioSettingsPanel`, `BackgroundManager`, and `ThemeSelector`
+- `src/domain/` — pure types, centralized token-driven themes (`themes.ts` — 18 dark & light themes), music models & provider parsers (`music-types.ts`, `music-providers.ts`), constants, date/timezone engine, stats/telemetry + Today's Overview derivations, achievements, timestamp timer state machine + 24h estimated completion time, exam status/countdown, Zod validation & backup merge
+- `src/storage/` — isolated `localStorage` repository (`oc_*` keys + `oc_music` preferences) + IndexedDB binary stores (`background-db.ts` in `overclock_media_db`, `music-db.ts` in `overclock_music_db` with safe in-memory fallbacks)
+- `src/services/` — Web Audio API procedural sound synthesizer (`audio.ts`), CC0 stereo WAV ambient track synthesizer (`ambient-synth.ts`), singleton HTMLAudioElement controller with smooth Pomodoro ducking (`music-engine.ts`), & quote rotator
+- `src/state/` — Split `OverclockProvider` (`OverclockDataContext`, `TimerStatusContext`, `OverclockTimerContext`) + isolated `MusicProvider` (`MusicContext.tsx`) subscribing only to `alarmPlaying` and `showToast`
+- `src/components/` — F1 tactical UI primitives, memoized telemetry sidebar, global `BackgroundLayer` + lightweight structural `AtmosphericEngine`, `MiniMusicPlayer` + `/music` modular panels, in-place updating theme-aware Chart.js visualizations, memoized `ExamCountdown`, `TimerAudioPopover`, `AudioSettingsPanel`, `BackgroundManager`, and `ThemeSelector`
 - `src/app/` — 8 App Router routes (`/`, `/session`, `/telemetry`, `/subjects`, `/dump`, `/calendar`, `/exams`, `/settings`) + `layout.tsx` + `globals.css`
 - `public/` — PWA `manifest.webmanifest`, `icon.svg`, `sw.js`
 
 ## Completed Features
 
 - [x] Today's Overview Homepage (`/`) with daily study time, per-subject breakdown chart & tooltips, completed sessions & Pomodoro cycles, configurable daily goal & progress bar, daily session history, active streak, and upcoming exams
+- [x] OVERCLOCK Music (`/music` + Persistent `MiniMusicPlayer`) with 6 original CC0 ambient tracks, IndexedDB user audio uploads (MP3/OGG/WAV/M4A/AAC/WEBM/FLAC), official Spotify Embed, official YouTube Music Embed + external fallback, Favorites, single-active-source enforcement, independent music volume, autoplay-safe startup restore, and smooth Pomodoro alarm ducking
 - [x] Focus / Pomodoro Timer (`/session`) with Start, Pause, Resume, Reset Phase, Abort Cycle, Presets, Custom Sliders, Autostart, Centered 24h Estimated Completion Time (`[Bell] HH:MM`) with midnight rollover & Bell Quick-Audio Popover, Repeating Alarm Stop Control, Quotes, Global Persistent Wallpapers, and Quick Dump
 - [x] Telemetry (`/telemetry`) with corrected Monday–Sunday "Esta semana", informative Subject Distribution tooltip & legend, 52-week heatmap, 14-day trend, and sessions-by-subject chart (theme-aware & in-place updating)
 - [x] Subjects (`/subjects`) with Create, Edit, Delete, and orphaned-reference handling

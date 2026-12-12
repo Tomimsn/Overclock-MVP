@@ -10,6 +10,7 @@ import {
   CheckSquare,
   Clock,
   Home,
+  Music,
   PenLine,
   Settings,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { useTimerStatus } from '@/state/OverclockContext';
 const NAV_ITEMS = [
   { href: '/', label: 'RESUMEN DE HOY', icon: Home },
   { href: '/session', label: 'SESIÓN DE ENFOQUE', icon: Clock },
+  { href: '/music', label: 'MÚSICA', icon: Music },
   { href: '/telemetry', label: 'TELEMETRÍA', icon: Activity },
   { href: '/subjects', label: 'MATERIAS', icon: BookOpen },
   { href: '/dump', label: 'DESCARGA MENTAL', icon: PenLine },

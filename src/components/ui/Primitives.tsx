@@ -214,7 +214,7 @@ export function Toast({ message }: { message: string | null }) {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-[70px] right-5 z-[1000] rounded-[2px] border border-[var(--border2)] border-l-2 border-l-[var(--accent)] bg-[var(--bg3)] px-4 py-2.5 font-mono-oc text-[11px] text-[var(--text)] shadow-xl transition-all duration-300 pointer-events-none ${
+      className={`fixed bottom-[126px] md:bottom-[104px] right-4 md:right-5 z-[1000] rounded-[3px] border border-[var(--border2)] border-l-2 border-l-[var(--accent)] bg-[var(--bg3)] px-4 py-2.5 font-mono-oc text-[11px] text-[var(--text)] shadow-xl transition-all duration-300 pointer-events-none max-w-[calc(100vw-32px)] ${
         message ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
       }`}
     >

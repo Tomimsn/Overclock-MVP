@@ -8,6 +8,11 @@ A local-first, dark Formula 1 telemetry-inspired study productivity application 
 
 - **Resumen de Hoy / Today's Overview (`/`)** — Dedicated daily homepage displaying today's total study time, XP earned today, completed focus sessions, average session duration, completed Pomodoro cycles and current cycle progress, configurable daily study goal (inline editor + Settings presets) with remaining time & surplus tracking, interactive Today's Study Time by Subject doughnut chart with rich tooltips, chronological today's session log, active streak, and upcoming exam countdowns.
 - **Sesión de Enfoque (`/session`)** — Drift-free timestamp-based Pomodoro timer with 4 presets (`POPULAR`, `MEDIO`, `EXTENDIDO`, `PERSONALIZADO`), Start / Pause / Resume / Reset Phase / Abort Cycle controls, SVG progress ring, centered **Estimated Completion Time** (`[Bell] HH:MM` in 24-hour format with midnight rollover & real-time paused recalculation), bell quick-access audio popover, cycle indicators, subject selector, session objective, procedural Web Audio API sound engine with optional repeating alarms + stop button, motivational quotes, persistent wallpapers, and floating Quick Brain Dump modal.
+- **OVERCLOCK Music (`/music` + Compact Persistent Player)** — Integrated study music cockpit inspired by Opera GX with three unified single-active-source providers:
+  - **OVERCLOCK Ambient (Native):** 6 original royalty-free (CC0) seamlessly loopable ambient/lo-fi/focus compositions synthesized locally into WAV blobs + user audio uploads (MP3, OGG, WAV, M4A, AAC, WEBM, FLAC up to 50 MB persisted in IndexedDB `overclock_music_db`), collections, shuffle, sequential playback, and independent music volume.
+  - **Spotify Embed:** Official `open.spotify.com/embed` integration for tracks, albums, and playlists with URL/URI validation and favorite saving.
+  - **YouTube Music:** Official `youtube-nocookie.com/embed` player for reliably embeddable tracks and public playlists (`PL...`, `OLAK5uy_...`) with honest external-open fallbacks for personalized radio mixes (`RD*`), Liked Music (`LM`), and browse/channel pages.
+  - **Pomodoro Alarm Ducking:** Automatically and smoothly reduces ambient music volume when a Pomodoro completion alarm sounds and restores the user's configured music volume afterward — completely independent of Pomodoro alarm volume and unaffected when pausing the Pomodoro timer.
 - **Telemetría (`/telemetry`)** — Real-time derived telemetry cards, accurate Monday–Sunday weekly focus chart, subject distribution pie chart with detailed hover tooltips (name, duration, percentage, session count), 52-week local-date heatmap, 14-day trend line, and sessions-by-subject bar chart.
 - **Materias (`/subjects`)** — Full Create, Edit, and Delete subject management with 10 F1-inspired colors, 15 icons, live session-derived metrics, and safe orphaned-reference handling.
 - **Descarga Mental (`/dump`)** — Frictionless thought capture with Pin, Explore Later, Complete, Delete, and filter views.
@@ -25,7 +30,7 @@ A local-first, dark Formula 1 telemetry-inspired study productivity application 
 - **Icons & Charts:** Lucide React, Chart.js
 - **Fonts (bundled locally):** `@fontsource/barlow-condensed`, `@fontsource/ibm-plex-mono`
 - **Validation:** Zod v4
-- **Persistence:** Local-first `localStorage` preserving legacy `oc_*` keys + `IndexedDB` (`overclock_media_db`) for uploaded custom background images
+- **Persistence:** Local-first `localStorage` preserving legacy `oc_*` keys + `oc_music` preferences + `IndexedDB` (`overclock_media_db` for custom background images, `overclock_music_db` for uploaded audio tracks)
 - **Testing:** Vitest, React Testing Library, jsdom, Playwright
 
 ---
@@ -89,4 +94,14 @@ overclock/
 
 ## Data Compatibility
 
-All 8 original `localStorage` keys (`oc_sessions`, `oc_subjects`, `oc_settings`, `oc_notes`, `oc_stats`, `oc_achievements`, `oc_exams`, `oc_exam_notes`) are preserved. Existing backups exported from `overclock_exams.html` (both v1.0.0 versioned envelopes and legacy flat JSON files) can be imported directly under **Configuración → Datos y Respaldo → Importar**, with full Zod validation and a choice to **Replace** or **Merge**.
+All 8 original `localStorage` keys (`oc_sessions`, `oc_subjects`, `oc_settings`, `oc_notes`, `oc_stats`, `oc_achievements`, `oc_exams`, `oc_exam_notes`) are preserved. Music preferences and external favorites are stored separately under `oc_music`, while uploaded audio binaries live in IndexedDB (`overclock_music_db`). Existing backups exported from `overclock_exams.html` (both v1.0.0 versioned envelopes and legacy flat JSON files) can be imported directly under **Configuración → Datos y Respaldo → Importar**, with full Zod validation and a choice to **Replace** or **Merge**.
+
+---
+
+## OVERCLOCK Music — Architecture & Provider Notes
+
+- **Single Active Source:** Switching from OVERCLOCK Ambient to Spotify or YouTube Music automatically pauses the native HTMLAudioElement; switching between Spotify and YouTube Music unmounts the inactive iframe so sources never overlap.
+- **Audio Storage Strategy:** User-uploaded audio files (up to 50 MB) are stored as Blobs in browser IndexedDB (`overclock_music_db` / store `tracks`) with an in-memory fallback, keeping `localStorage` lean. Uploaded tracks remain local to the device/browser.
+- **Spotify Embed Limitations:** Uses official `open.spotify.com/embed` iframes. Full-track playback requires an active Spotify login in the same browser; otherwise Spotify plays 30-second previews. Playback and volume controls live inside Spotify's isolated iframe and cannot be controlled or ducked by the parent app.
+- **YouTube Music Limitations:** Uses official `youtube-nocookie.com/embed` iframes only for reliably embeddable video IDs and public playlists (`PL...`, `OLAK5uy_...`). Personalized mixes (`RD*`), Liked Music (`LM`), and channel/browse URLs are detected and presented with an explicit external-open link to YouTube Music. Individual tracks whose rights holders disable embedding also provide a one-click external fallback button.
+- **Browser Autoplay Restrictions:** If music was enabled before closing the app, OVERCLOCK attempts once on startup to resume Ambient playback. If the browser blocks autoplay (`NotAllowedError`), a single unobtrusive **Reanudar música** control is shown without repetitive retry loops.
