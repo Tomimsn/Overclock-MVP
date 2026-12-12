@@ -3,9 +3,18 @@
  * Fixes legacy BUG-04 (examDateInTZ double-timezone conversion).
  */
 import { resolveTimezone, wallClockToEpochMs } from './dates';
-import type { Exam } from './types';
+import type { Exam, ExamStatus, Subject } from './types';
 
-export type ResolvedExamStatus = 'pending' | 'today-state' | 'past-pending' | 'approved' | 'failed';
+export type ResolvedExamStatus =
+  | 'pending'
+  | 'prepared'
+  | 'completed'
+  | 'today-state'
+  | 'past-pending'
+  | 'approved'
+  | 'failed';
+
+export type ExamTypeCategory = 'midterm' | 'final' | 'retake' | 'other';
 
 export interface ExamCountdown {
   days: number;
@@ -27,26 +36,26 @@ export function getExamEpochMs(exam: Pick<Exam, 'date' | 'time'>, examTimezone?:
 
 /**
  * Resolves display status of an exam at `nowMs`:
- * - Explicit `'approved'` / `'failed'` always win.
+ * - Explicit `'completed'`, `'approved'`, or `'failed'` always win (history).
  * - Within 24 hours past scheduled time -> `'today-state'`.
  * - More than 24 hours past scheduled time -> `'past-pending'`.
- * - Future -> `'pending'`.
+ * - Future -> `'prepared'` if marked prepared, else `'pending'`.
  */
 export function resolveExamStatus(
   exam: Pick<Exam, 'date' | 'time' | 'status'>,
   nowMs: number = Date.now(),
   examTimezone?: string,
 ): ResolvedExamStatus {
-  if (exam.status === 'approved' || exam.status === 'failed') {
+  if (exam.status === 'approved' || exam.status === 'failed' || exam.status === 'completed') {
     return exam.status;
   }
   const examMs = getExamEpochMs(exam, examTimezone);
-  if (Number.isNaN(examMs)) return 'pending';
+  if (Number.isNaN(examMs)) return exam.status === 'prepared' ? 'prepared' : 'pending';
 
   const diff = examMs - nowMs;
   if (diff <= 0 && diff > -MS_PER_DAY) return 'today-state';
   if (diff <= -MS_PER_DAY) return 'past-pending';
-  return 'pending';
+  return exam.status === 'prepared' ? 'prepared' : 'pending';
 }
 
 export function isPastExam(
@@ -55,7 +64,12 @@ export function isPastExam(
   examTimezone?: string,
 ): boolean {
   const status = resolveExamStatus(exam, nowMs, examTimezone);
-  return status === 'approved' || status === 'failed' || status === 'past-pending';
+  return (
+    status === 'completed' ||
+    status === 'approved' ||
+    status === 'failed' ||
+    status === 'past-pending'
+  );
 }
 
 export function getExamCountdown(
@@ -123,4 +137,45 @@ export function calculateGradeAverage(exams: Exam[]): GradeAverageInfo {
     average: sum / numericGrades.length,
     gradedCount: numericGrades.length,
   };
+}
+
+/** Returns all exams strictly associated with a specific subject. */
+export function getExamsForSubject(exams: Exam[], subjectId: string): Exam[] {
+  if (!subjectId) return [];
+  return exams.filter((e) => e.subjectId === subjectId);
+}
+
+/** Detects legacy exams without a valid existing subjectId so zero historical data is lost. */
+export function getOrphanedExams(exams: Exam[], subjects: Pick<Subject, 'id'>[]): Exam[] {
+  const validIds = new Set(subjects.map((s) => s.id));
+  return exams.filter((e) => !e.subjectId || !validIds.has(e.subjectId));
+}
+
+/** Classifies exam type for visual differentiation between Parcial, Final, Recuperatorio, and others. */
+export function getExamTypeCategory(type: string): ExamTypeCategory {
+  const normalized = type.trim().toLowerCase();
+  if (normalized.includes('final')) return 'final';
+  if (normalized.includes('recupera')) return 'retake';
+  if (normalized.includes('parcial') || normalized.includes('midterm')) return 'midterm';
+  return 'other';
+}
+
+export function formatExamStatusLabel(status: ExamStatus | ResolvedExamStatus): string {
+  switch (status) {
+    case 'prepared':
+      return 'PREPARADO';
+    case 'completed':
+      return 'COMPLETADO';
+    case 'approved':
+      return 'APROBADO';
+    case 'failed':
+      return 'REPROBADO';
+    case 'today-state':
+      return 'HOY';
+    case 'past-pending':
+      return 'PENDIENTE (PASADO)';
+    case 'pending':
+    default:
+      return 'PENDIENTE';
+  }
 }

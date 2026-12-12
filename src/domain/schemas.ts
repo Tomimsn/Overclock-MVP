@@ -10,6 +10,7 @@ import {
   DEFAULT_MAX_CYCLES,
   DEFAULT_SETTINGS,
   DEFAULT_SUBJECT_ICON,
+  DEFAULT_TIMER_DESIGN,
   resolveTheme,
   SUBJECT_COLORS,
 } from './constants';
@@ -90,7 +91,9 @@ export const dumpNoteSchema = z.object({
   completed: z.boolean().catch(false),
 });
 
-export const examStatusSchema = z.enum(['pending', 'approved', 'failed']).catch('pending');
+export const examStatusSchema = z
+  .enum(['pending', 'prepared', 'completed', 'approved', 'failed'])
+  .catch('pending');
 
 export const examSchema = z.object({
   id: z.string().min(1),
@@ -112,6 +115,17 @@ export const examNoteSchema = z.object({
 });
 
 export const presetSchema = z.enum(['popular', 'medium', 'extended', 'custom']).catch('popular');
+
+export const timerDesignSchema = z
+  .enum([
+    'racing-gauge',
+    'telemetry-ring',
+    'pit-wall',
+    'digital-racing',
+    'performance-arc',
+    'hybrid-cockpit',
+  ])
+  .catch(DEFAULT_TIMER_DESIGN);
 
 export const settingsSchema = z
   .object({
@@ -144,6 +158,7 @@ export const settingsSchema = z
       .min(DAILY_GOAL_LIMITS.min)
       .max(DAILY_GOAL_LIMITS.max)
       .optional(),
+    timerDesign: timerDesignSchema.optional(),
   })
   .passthrough();
 
@@ -205,6 +220,7 @@ export function normalizeSettings(raw: unknown): Settings {
       input.dailyGoalMinutes !== undefined
         ? Math.round(input.dailyGoalMinutes)
         : DEFAULT_DAILY_GOAL_MINUTES,
+    timerDesign: input.timerDesign ?? DEFAULT_TIMER_DESIGN,
   };
 }
 

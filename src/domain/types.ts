@@ -44,7 +44,7 @@ export interface DumpNote {
   completed: boolean;
 }
 
-export type ExamStatus = 'pending' | 'approved' | 'failed';
+export type ExamStatus = 'pending' | 'prepared' | 'completed' | 'approved' | 'failed';
 
 /** Legacy key: `oc_exams` (array). */
 export interface Exam {
@@ -68,6 +68,14 @@ export interface ExamNote {
 }
 
 export type PresetId = 'popular' | 'medium' | 'extended' | 'custom';
+
+export type TimerDesignId =
+  | 'racing-gauge'
+  | 'telemetry-ring'
+  | 'pit-wall'
+  | 'digital-racing'
+  | 'performance-arc'
+  | 'hybrid-cockpit';
 
 export type StartSoundId =
   | 'pulse-chime'
@@ -137,6 +145,8 @@ export interface Settings {
   maxCycles?: number;
   /** Configured daily study goal in minutes (15..720). Defaults to 120 (2h). */
   dailyGoalMinutes?: number;
+  /** Selected visual timer design in /session. Defaults to 'telemetry-ring'. */
+  timerDesign?: TimerDesignId;
 }
 
 export interface LegacyStats {

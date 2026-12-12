@@ -5,6 +5,7 @@ import { Download, RotateCcw, Upload, X } from 'lucide-react';
 import { AudioSettingsPanel } from '@/components/settings/AudioSettingsPanel';
 import { BackgroundManager } from '@/components/settings/BackgroundManager';
 import { ThemeSelector } from '@/components/settings/ThemeSelector';
+import { TimerDesignSelector } from '@/components/timer/TimerDesignSelector';
 import { HudHeader, Modal, Panel, Tag, Toggle } from '@/components/ui/Primitives';
 import { ACHIEVEMENTS } from '@/domain/achievements';
 import {
@@ -119,6 +120,9 @@ export default function SettingsPage() {
         <div className="space-y-4">
           {/* Overhauled Token-Based Theme Selector */}
           <ThemeSelector />
+
+          {/* Six Selectable Timer Designs */}
+          <TimerDesignSelector />
 
           {/* Interface & Daily Goal */}
           <Panel title="INTERFAZ Y META DIARIA">

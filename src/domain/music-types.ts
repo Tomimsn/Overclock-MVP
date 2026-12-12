@@ -23,14 +23,80 @@ export interface UnifiedPlaybackState {
   isPlaying: boolean;
   isBuffering: boolean;
   isReady: boolean;
+  statusLabel: 'playing' | 'paused' | 'buffering' | 'idle' | 'error';
   currentTimeSec: number;
   durationSec: number;
   trackTitle: string;
+  trackArtist: string;
   trackSubtitle: string;
+  artworkUrl: string | null;
+  activeDeviceName?: string;
   playlistLength: number;
   playlistIndex: number;
   error: string | null;
   capabilities: ProviderCapabilities;
+}
+
+export interface SpotifyUserProfile {
+  id: string;
+  displayName: string;
+  avatarUrl: string | null;
+  product: string;
+  isPremium: boolean;
+  profileUrl: string | null;
+}
+
+export interface SpotifyAccountSession {
+  loading: boolean;
+  configured: boolean;
+  connected: boolean;
+  redirectUri: string;
+  loopbackWarning: boolean;
+  user: SpotifyUserProfile | null;
+  error: string | null;
+}
+
+export interface SpotifyPlaylistSummary {
+  id: string;
+  name: string;
+  uri: string;
+  imageUrl: string | null;
+  trackCount: number;
+  ownerName: string;
+  externalUrl: string;
+}
+
+export interface SpotifySavedTrack {
+  id: string;
+  name: string;
+  artist: string;
+  albumName: string;
+  uri: string;
+  durationSec: number;
+  artworkUrl: string | null;
+  externalUrl: string;
+}
+
+export interface SpotifyConnectDevice {
+  id: string;
+  name: string;
+  type: string;
+  volumePercent: number | null;
+  supportsVolume: boolean;
+}
+
+export interface SpotifyConnectState {
+  active: boolean;
+  isPlaying: boolean;
+  currentTimeSec: number;
+  durationSec: number;
+  trackTitle: string;
+  trackArtist: string;
+  albumName: string;
+  artworkUrl: string | null;
+  trackUri: string | null;
+  device: SpotifyConnectDevice | null;
+  error: string | null;
 }
 
 export type AmbientCollectionId = 'all' | 'focus' | 'lofi' | 'night' | 'uploads';

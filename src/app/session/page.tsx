@@ -1,21 +1,23 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Menu, Pause, PenLine, Play, RotateCcw, Square, VolumeX } from 'lucide-react';
+import { Menu, PenLine, VolumeX } from 'lucide-react';
 import { TimerAudioPopover } from '@/components/timer/TimerAudioPopover';
+import { TimerDisplayRenderer } from '@/components/timer/TimerDesigns';
 import { Modal, Toggle } from '@/components/ui/Primitives';
-import { CUSTOM_LIMITS, PRESET_LABELS } from '@/domain/constants';
 import {
-  calculateRingDashOffset,
+  CUSTOM_LIMITS,
+  DEFAULT_TIMER_DESIGN,
+  PRESET_LABELS,
+  TIMER_DESIGNS,
+} from '@/domain/constants';
+import {
   crossesMidnight,
   formatTime24h,
-  formatTimerDisplay,
   getEstimatedCompletionMs,
-  getPhaseLabel,
   getPresetDurations,
-  TIMER_RING_CIRCUMFERENCE,
 } from '@/domain/timer';
-import type { PresetId } from '@/domain/types';
+import type { PresetId, TimerDesignId } from '@/domain/types';
 import { useOverclock } from '@/state/OverclockContext';
 
 const PRESET_ORDER: PresetId[] = ['popular', 'medium', 'extended', 'custom'];
@@ -25,6 +27,8 @@ export default function SessionPage() {
     hydrated,
     nowMs,
     data,
+    telemetry,
+    dailyOverview,
     timer,
     alarmPlaying,
     stopAlarm,
@@ -68,27 +72,7 @@ export default function SessionPage() {
 
   const selectedSubject = data.subjects.find((s) => s.id === data.settings.lastSubject);
   const durations = getPresetDurations(timer.preset, data.settings);
-  const dashOffset = calculateRingDashOffset(timer.remainSec, timer.totalSec);
-
-  const ringColor =
-    timer.phase === 'focus'
-      ? 'var(--accent)'
-      : timer.phase === 'break'
-        ? 'var(--green)'
-        : 'var(--purple)';
-
-  const ringStroke =
-    timer.phase === 'focus'
-      ? 'url(#oc-rpm-gradient)'
-      : timer.phase === 'break'
-        ? 'var(--green)'
-        : 'var(--purple)';
-
-  const currentLap = Math.min(timer.cycle + 1, timer.maxCycles);
-  const lapLabel = `LAP ${String(currentLap).padStart(2, '0')}/${String(timer.maxCycles).padStart(2, '0')}`;
-
-  // Subtle radial gauge markers (1..8) positioned along the inner tachometer dial
-  const dialNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
+  const selectedDesign: TimerDesignId = data.settings.timerDesign ?? DEFAULT_TIMER_DESIGN;
 
   const statusText =
     timer.status === 'running'
@@ -307,158 +291,63 @@ export default function SessionPage() {
                       ariaLabel="Inicio automático del siguiente pomodoro"
                     />
                   </div>
+
+                  {/* Quick Timer Design Switcher (shares same underlying timer state) */}
+                  <div className="mt-3 pt-3 border-t border-[var(--border)]">
+                    <div className="oc-label mb-2">DISEÑO DEL TIMER</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {TIMER_DESIGNS.map((d) => {
+                        const active = selectedDesign === d.id;
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => updateSettings({ timerDesign: d.id })}
+                            className={`px-2 py-1.5 rounded-[6px] border text-left font-hud text-[10px] font-bold tracking-[1px] uppercase cursor-pointer transition-colors truncate ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
+                                : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
+                            }`}
+                          >
+                            {d.number}. {d.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {/* Hero F1 Tachometer Progress Ring */}
-        <div className="flex flex-col items-center my-4 sm:my-5 relative">
-          <div className="relative w-[280px] h-[280px] sm:w-[372px] sm:h-[372px]">
-            <svg viewBox="0 0 260 260" fill="none" className="w-full h-full oc-timer-svg">
-              <defs>
-                <linearGradient id="oc-rpm-gradient" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="var(--accent)" />
-                  <stop offset="65%" stopColor="var(--accent)" />
-                  <stop offset="100%" stopColor="var(--accent2)" />
-                </linearGradient>
-                <radialGradient id="oc-dial-glow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.09" />
-                  <stop offset="72%" stopColor="var(--bg2)" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="var(--bg2)" stopOpacity="0" />
-                </radialGradient>
-              </defs>
+        {/* Selected Timer Design Renderer (1 of 6 distinct interfaces sharing 1 timer engine) */}
+        <div className="w-full flex flex-col items-center relative my-2">
+          <TimerDisplayRenderer
+            design={selectedDesign}
+            timer={timer}
+            durations={durations}
+            subjectName={selectedSubject?.name || 'Sin Materia'}
+            subjectColor={selectedSubject?.color || 'var(--accent)'}
+            estimatedTimeLabel={estimatedTimeLabel}
+            nextDay={nextDay}
+            anySoundEnabled={anySoundEnabled}
+            audioPopoverOpen={audioPopoverOpen}
+            onToggleAudioPopover={() => setAudioPopoverOpen((o) => !o)}
+            onStart={startTimer}
+            onPause={pauseActiveTimer}
+            onReset={resetCurrentPhase}
+            onAbort={abortMission}
+            currentStreak={telemetry.streaks.currentStreak}
+            sessionsToday={dailyOverview.completedSessions}
+            minutesToday={dailyOverview.totalMinutes}
+            dailyGoalMinutes={dailyOverview.dailyGoalMinutes}
+            goalProgressPercent={dailyOverview.goalProgressPercent}
+          />
 
-              {/* Soft cockpit dial interior */}
-              <circle cx="130" cy="130" r="110" fill="url(#oc-dial-glow)" />
-
-              {/* Outer bezel rings */}
-              <circle cx="130" cy="130" r="127" stroke="var(--border)" strokeWidth="1" />
-              <circle cx="130" cy="130" r="103" stroke="var(--border)" strokeWidth="0.75" opacity="0.65" />
-
-              {/* Inner precision tachometer ticks */}
-              <circle
-                cx="130"
-                cy="130"
-                r="107"
-                stroke="var(--border2)"
-                strokeWidth="4"
-                strokeDasharray="1.5 12.5"
-                transform="rotate(-90 130 130)"
-                opacity="0.7"
-              />
-
-              {/* Subtle RPM dial scale numerals (1..8) */}
-              {dialNumbers.map((num, index) => {
-                const angleDeg = 140 + (index / (dialNumbers.length - 1)) * 260;
-                const rad = (angleDeg * Math.PI) / 180;
-                const nx = 130 + Math.cos(rad) * 93;
-                const ny = 130 + Math.sin(rad) * 93;
-                return (
-                  <text
-                    key={num}
-                    x={nx}
-                    y={ny}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="var(--text3)"
-                    fontSize="8.5"
-                    fontFamily="'IBM Plex Mono', monospace"
-                    opacity="0.55"
-                  >
-                    {num}
-                  </text>
-                );
-              })}
-
-              {/* Main track */}
-              <circle cx="130" cy="130" r="118" stroke="var(--surface2)" strokeWidth="11" />
-
-              {/* Active F1 Telemetry Progress Arc (exact TIMER_RING_CIRCUMFERENCE preserved) */}
-              <circle
-                cx="130"
-                cy="130"
-                r="118"
-                stroke={ringStroke}
-                strokeWidth="11"
-                strokeLinecap="round"
-                fill="none"
-                strokeDasharray={TIMER_RING_CIRCUMFERENCE}
-                strokeDashoffset={dashOffset}
-                transform="rotate(-90 130 130)"
-                style={{ transition: 'stroke-dashoffset 0.35s linear, stroke 0.5s ease' }}
-              />
-            </svg>
-
-            {/* Centered Timer Readout + Samsung-Clock-style [BELL] [ESTIMATED COMPLETION TIME] */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-              <div
-                className="font-mono-oc text-[11px] sm:text-[12px] font-semibold tracking-[4px] uppercase mb-1.5"
-                style={{ color: ringColor }}
-              >
-                {getPhaseLabel(timer.phase)}
-              </div>
-
-              <div
-                className="font-hud text-[60px] sm:text-[78px] font-extrabold text-[var(--text)] tracking-[2px] leading-none tabular-nums"
-                data-testid="timer-display"
-              >
-                {formatTimerDisplay(timer.remainSec)}
-              </div>
-
-              {/* Centered [ BELL ICON ] [ ESTIMATED COMPLETION TIME ] */}
-              <div className="mt-2.5 pointer-events-auto flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => setAudioPopoverOpen((o) => !o)}
-                  aria-expanded={audioPopoverOpen}
-                  aria-label={`Hora estimada de finalización ${estimatedTimeLabel}${nextDay ? ' (mañana)' : ''}. Abrir ajustes de sonido`}
-                  title="Ajustes rápidos de sonido del temporizador"
-                  data-testid="timer-eta-control"
-                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border transition-colors cursor-pointer ${
-                    audioPopoverOpen
-                      ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--text)]'
-                      : 'border-transparent hover:border-[var(--border2)] hover:bg-[var(--surface2)] text-[var(--text2)]'
-                  }`}
-                >
-                  {anySoundEnabled ? (
-                    <Bell
-                      size={13}
-                      strokeWidth={1.8}
-                      className="shrink-0 text-[var(--accent)] opacity-85"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <BellOff
-                      size={13}
-                      strokeWidth={1.8}
-                      className="shrink-0 text-[var(--text3)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span
-                    className="font-mono-oc text-[13px] sm:text-[14px] font-medium tracking-[2px] leading-none text-[var(--text2)]"
-                    data-testid="timer-eta-time"
-                  >
-                    {estimatedTimeLabel}
-                  </span>
-                </button>
-              </div>
-
-              {/* Subtle F1 sector & lap telemetry pill */}
-              <div
-                className="mt-2.5 px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--bg2)]/80 font-mono-oc text-[9px] tracking-[1.5px] text-[var(--text3)] uppercase"
-                aria-hidden="true"
-              >
-                S1 · S2 · S3 · {lapLabel}
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Audio Popover anchored cleanly below the timer center */}
+          {/* Quick Audio Popover anchored cleanly below center */}
           {audioPopoverOpen && (
-            <div className="absolute top-[220px] sm:top-[258px] left-1/2 -translate-x-1/2 z-40">
+            <div className="fixed sm:absolute top-1/2 sm:top-[240px] left-1/2 -translate-x-1/2 -translate-y-1/2 sm:translate-y-0 z-50">
               <TimerAudioPopover
                 open={audioPopoverOpen}
                 onClose={() => setAudioPopoverOpen(false)}
@@ -478,97 +367,17 @@ export default function SessionPage() {
               DETENER ALARMA
             </button>
           )}
-
-          {/* Controls: Reset Phase | Play / Pause | Abort Mission */}
-          <div className="flex items-center gap-3 sm:gap-4 mt-7">
-            <button
-              type="button"
-              onClick={resetCurrentPhase}
-              title="Reiniciar fase actual"
-              aria-label="Reiniciar fase actual"
-              className="h-11 px-4 sm:px-5 rounded-full border border-[var(--border2)] bg-[var(--bg2)] text-[var(--text2)] hover:border-[var(--accent)] hover:text-[var(--accent)] inline-flex items-center justify-center gap-2 font-hud text-[12px] font-bold tracking-[1.5px] uppercase cursor-pointer transition-all"
-            >
-              <RotateCcw size={15} />
-              <span>Reset</span>
-            </button>
-
-            {timer.status === 'running' ? (
-              <button
-                type="button"
-                onClick={pauseActiveTimer}
-                title="Pausar sesión"
-                aria-label="Pausar sesión"
-                className="h-12 px-7 sm:px-8 rounded-full border border-[var(--amber)] bg-[var(--amber)] text-[#0d0a04] inline-flex items-center justify-center gap-2 font-hud text-[14px] font-extrabold tracking-[2px] uppercase cursor-pointer shadow-lg hover:brightness-110 transition-all"
-              >
-                <Pause size={18} fill="currentColor" />
-                <span>Pausar</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={startTimer}
-                title={timer.status === 'paused' ? 'Reanudar sesión' : 'Iniciar misión'}
-                aria-label={timer.status === 'paused' ? 'Reanudar sesión' : 'Iniciar misión'}
-                className="h-12 px-7 sm:px-8 rounded-full border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] inline-flex items-center justify-center gap-2 font-hud text-[14px] font-extrabold tracking-[2px] uppercase cursor-pointer shadow-lg hover:brightness-110 transition-all"
-              >
-                <Play size={18} fill="currentColor" />
-                <span>{timer.status === 'paused' ? 'Reanudar' : 'Iniciar'}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={abortMission}
-              title="Abortar misión y reiniciar ciclo"
-              aria-label="Abortar misión"
-              className="h-11 px-4 sm:px-5 rounded-full border border-[var(--border2)] bg-[var(--bg2)] text-[var(--text2)] hover:border-[var(--red)] hover:text-[var(--red)] inline-flex items-center justify-center gap-2 font-hud text-[12px] font-bold tracking-[1.5px] uppercase cursor-pointer transition-all"
-            >
-              <Square size={14} />
-              <span>Detener</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Preset summary strip */}
-        <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-7 mt-2 mb-4 px-5 py-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg2)]">
-          <div className="text-center">
-            <div className="oc-label mb-1">ENFOQUE</div>
-            <div className="font-hud text-[17px] font-extrabold text-[var(--accent)]">
-              {durations.focus} <span className="text-[10px] text-[var(--text3)]">MIN</span>
-            </div>
-          </div>
-          <div className="w-px h-7 bg-[var(--border)]" />
-          <div className="text-center">
-            <div className="oc-label mb-1">DESCANSO CORTO</div>
-            <div className="font-hud text-[17px] font-extrabold text-[var(--green)]">
-              {durations.brk} <span className="text-[10px] text-[var(--text3)]">MIN</span>
-            </div>
-          </div>
-          <div className="w-px h-7 bg-[var(--border)]" />
-          <div className="text-center">
-            <div className="oc-label mb-1">DESCANSO LARGO</div>
-            <div className="font-hud text-[17px] font-extrabold text-[var(--purple)]">
-              {durations.longBrk} <span className="text-[10px] text-[var(--text3)]">MIN</span>
-            </div>
-          </div>
-          <div className="w-px h-7 bg-[var(--border)]" />
-          <div className="text-center">
-            <div className="oc-label mb-1">CICLOS</div>
-            <div className="font-hud text-[17px] font-extrabold text-[var(--amber)]">
-              {timer.maxCycles}
-            </div>
-          </div>
         </div>
 
         {/* Motivational Quote */}
         {data.settings.showQuotes && (
-          <p className="w-full max-w-[740px] text-center font-mono-oc text-[11px] italic text-[var(--text3)] hover:text-[var(--text2)] transition-colors px-4 py-2">
+          <p className="w-full max-w-[740px] text-center font-mono-oc text-[11px] italic text-[var(--text3)] hover:text-[var(--text2)] transition-colors px-4 py-2 mt-2">
             — {currentQuote} —
           </p>
         )}
 
         {/* Session Objective */}
-        <div className="w-full max-w-[600px] mt-3">
+        <div className="w-full max-w-[600px] mt-2">
           <input
             type="text"
             className="oc-input text-center !text-[13px] !py-3 !rounded-[10px] tracking-wider"

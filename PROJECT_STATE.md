@@ -1,16 +1,16 @@
 # OVERCLOCK — Project State
 
 **Last updated:** 2026-12-12
-**Current phase:** Complete — Migration, Improvements, Daily Overview, Theme Overhaul & OVERCLOCK Music Verified
+**Current phase:** Complete — 6 Timer Designs, Subject-Scoped Exams, Upgraded Music System & Spotify OAuth PKCE Sync Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has completed the full migration, Background/Audio/Timer upgrades, Today's Overview + Theme Overhaul, and the **OVERCLOCK Music** environment (Native Ambient Player + IndexedDB uploads + Spotify Embed + YouTube Music + Persistent Compact Player + Pomodoro Alarm Ducking).
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) includes the F1 Telemetry Cockpit UI, **6 selectable Pomodoro Timer Designs** (default: `#2 Telemetry Ring` with enhanced ring stroke), **Subject-Scoped Assessments** (exams managed exclusively inside each subject with relational integrity and legacy orphan recovery), and the **Upgraded OVERCLOCK Music System** (Local/Ambient + IndexedDB uploads + YouTube IFrame API with dynamic thumbnails + Official Persistent Spotify Embed + Server-side Spotify OAuth 2.0 PKCE `SYNC WITH SPOTIFY` with playlists, saved tracks, live Connect playback & remote volume control).
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (15 test files, 77/77 tests passing)
-- **Production Build (`npm run build`):** PASS (11/11 static routes prerendered including `/music`)
+- **Unit & Integration Tests (`npm run test`):** PASS (18 test files, 83/83 tests passing)
+- **Production Build (`npm run build`):** PASS (17/17 routes built — 11 static pages + 6 dynamic `/api/spotify/*` Route Handlers)
 - **Live Server Route Smoke Check:** PASS (all 9 pages returning HTTP 200)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
 

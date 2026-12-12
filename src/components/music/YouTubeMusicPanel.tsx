@@ -119,7 +119,7 @@ export function YouTubeMusicPanel() {
                     {youtubeState.videoTitle || active.title}
                   </div>
                   <div className="font-mono-oc text-[10px] text-[var(--text3)] uppercase">
-                    YouTube Music ·{' '}
+                    {youtubeState.videoAuthor ? `${youtubeState.videoAuthor} · ` : 'YouTube Music · '}
                     {active.embeddable
                       ? youtubeState.isPlaylist
                         ? 'Playlist embebida'

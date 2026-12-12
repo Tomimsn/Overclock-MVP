@@ -25,6 +25,10 @@ import {
   type MusicSource,
   type RepeatMode,
   type SavedExternalItem,
+  type SpotifyAccountSession,
+  type SpotifyConnectState,
+  type SpotifyPlaylistSummary,
+  type SpotifySavedTrack,
   type UnifiedPlaybackState,
   type UploadedTrackMeta,
   uploadedMetaToAmbientTrack,
@@ -32,6 +36,15 @@ import {
 import { getOrCreateAmbientBlobUrl } from '@/services/ambient-synth';
 import { ambientAudioEngine, type AmbientEngineSnapshot } from '@/services/music-engine';
 import { spotifyAdapter, type SpotifyAdapterSnapshot } from '@/services/spotify-adapter';
+import {
+  disconnectSpotifyAccount,
+  EMPTY_SPOTIFY_CONNECT,
+  EMPTY_SPOTIFY_SESSION,
+  fetchSpotifyConnectState,
+  fetchSpotifyLibrary,
+  fetchSpotifySession,
+  sendSpotifyPlayerCommand,
+} from '@/services/spotify-api-client';
 import { youtubeAdapter, type YouTubeAdapterSnapshot } from '@/services/youtube-adapter';
 import { useOverclockData } from '@/state/OverclockContext';
 import {
@@ -63,6 +76,23 @@ export interface MusicContextValue {
   playback: UnifiedPlaybackState;
   spotifyState: SpotifyAdapterSnapshot;
   youtubeState: YouTubeAdapterSnapshot;
+  // Spotify OAuth + Web API Sync
+  spotifyAccount: SpotifyAccountSession;
+  spotifyConnect: SpotifyConnectState;
+  spotifyPlaylists: SpotifyPlaylistSummary[];
+  spotifySavedTracks: SpotifySavedTrack[];
+  spotifyLibraryLoading: boolean;
+  spotifyLibraryWarnings: string[];
+  refreshSpotifySession: () => Promise<void>;
+  refreshSpotifyLibrary: () => Promise<void>;
+  refreshSpotifyConnect: () => Promise<void>;
+  disconnectSpotify: () => Promise<void>;
+  playSpotifySyncedItem: (opts: {
+    uri: string;
+    kind: 'playlist' | 'track' | 'album';
+    title: string;
+    externalUrl: string;
+  }) => Promise<void>;
   isPlaying: boolean;
   isBuffering: boolean;
   isDucked: boolean;
@@ -134,6 +164,15 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [youtubeSnap, setYoutubeSnap] = useState<YouTubeAdapterSnapshot>(() =>
     youtubeAdapter.getSnapshot(),
   );
+  const [spotifyAccount, setSpotifyAccount] = useState<SpotifyAccountSession>(() => ({
+    ...EMPTY_SPOTIFY_SESSION,
+    loading: true,
+  }));
+  const [spotifyConnect, setSpotifyConnect] = useState<SpotifyConnectState>(EMPTY_SPOTIFY_CONNECT);
+  const [spotifyPlaylists, setSpotifyPlaylists] = useState<SpotifyPlaylistSummary[]>([]);
+  const [spotifySavedTracks, setSpotifySavedTracks] = useState<SpotifySavedTrack[]>([]);
+  const [spotifyLibraryLoading, setSpotifyLibraryLoading] = useState(false);
+  const [spotifyLibraryWarnings, setSpotifyLibraryWarnings] = useState<string[]>([]);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [missingBlobTrackIds, setMissingBlobTrackIds] = useState<Record<string, boolean>>({});
@@ -144,6 +183,9 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   }>({ spotify: null, youtube: null });
 
   const prefsRef = useRef(prefs);
+  const spotifyAccountRef = useRef(spotifyAccount);
+  const spotifyConnectRef = useRef(spotifyConnect);
+  const spotifyPreDuckVolumeRef = useRef<number | null>(null);
   // Holds ONLY the active uploaded track's Object URL to avoid loading entire library into memory
   const activeUploadUrlRef = useRef<{ id: string; url: string } | null>(null);
   const startupRestoreTriedRef = useRef(false);
@@ -152,6 +194,14 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     prefsRef.current = prefs;
   }, [prefs]);
+
+  useEffect(() => {
+    spotifyAccountRef.current = spotifyAccount;
+  }, [spotifyAccount]);
+
+  useEffect(() => {
+    spotifyConnectRef.current = spotifyConnect;
+  }, [spotifyConnect]);
 
   const persistPrefs = useCallback((updater: (prev: MusicPreferences) => MusicPreferences) => {
     setPrefs((prev) => {
@@ -239,6 +289,104 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // --- SPOTIFY OAUTH & WEB API SYNC ---
+  const refreshSpotifyConnect = useCallback(async () => {
+    if (!spotifyAccountRef.current.connected) {
+      setSpotifyConnect(EMPTY_SPOTIFY_CONNECT);
+      return;
+    }
+    const next = await fetchSpotifyConnectState();
+    setSpotifyConnect(next);
+  }, []);
+
+  const refreshSpotifyLibrary = useCallback(async () => {
+    if (!spotifyAccountRef.current.connected) return;
+    setSpotifyLibraryLoading(true);
+    try {
+      const lib = await fetchSpotifyLibrary();
+      setSpotifyPlaylists(lib.playlists);
+      setSpotifySavedTracks(lib.savedTracks);
+      setSpotifyLibraryWarnings(lib.warnings);
+      if (lib.error) showToast(`⚠ ${lib.error}`);
+    } finally {
+      setSpotifyLibraryLoading(false);
+    }
+  }, [showToast]);
+
+  const refreshSpotifySession = useCallback(async () => {
+    const session = await fetchSpotifySession();
+    spotifyAccountRef.current = session;
+    setSpotifyAccount(session);
+    if (session.connected) {
+      void fetchSpotifyConnectState().then(setSpotifyConnect);
+      void (async () => {
+        setSpotifyLibraryLoading(true);
+        try {
+          const lib = await fetchSpotifyLibrary();
+          setSpotifyPlaylists(lib.playlists);
+          setSpotifySavedTracks(lib.savedTracks);
+          setSpotifyLibraryWarnings(lib.warnings);
+        } finally {
+          setSpotifyLibraryLoading(false);
+        }
+      })();
+    } else {
+      setSpotifyConnect(EMPTY_SPOTIFY_CONNECT);
+      setSpotifyPlaylists([]);
+      setSpotifySavedTracks([]);
+      setSpotifyLibraryWarnings([]);
+    }
+  }, []);
+
+  const disconnectSpotify = useCallback(async () => {
+    await disconnectSpotifyAccount();
+    const cleared: SpotifyAccountSession = {
+      ...EMPTY_SPOTIFY_SESSION,
+      configured: spotifyAccountRef.current.configured,
+      redirectUri: spotifyAccountRef.current.redirectUri,
+      loopbackWarning: spotifyAccountRef.current.loopbackWarning,
+    };
+    spotifyAccountRef.current = cleared;
+    setSpotifyAccount(cleared);
+    setSpotifyConnect(EMPTY_SPOTIFY_CONNECT);
+    setSpotifyPlaylists([]);
+    setSpotifySavedTracks([]);
+    setSpotifyLibraryWarnings([]);
+    showToast('Cuenta de Spotify desconectada.');
+  }, [showToast]);
+
+  // Check server-side HttpOnly Spotify session once on client mount
+  useEffect(() => {
+    if (!hydrated) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) {
+        void refreshSpotifySession();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [hydrated, refreshSpotifySession]);
+
+  // Poll live Spotify Connect playback state cleanly while connected & on Spotify source
+  useEffect(() => {
+    if (!hydrated || !spotifyAccount.connected || prefs.activeSource !== 'spotify') return;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void fetchSpotifyConnectState().then(setSpotifyConnect);
+    }, 3500);
+    return () => clearInterval(id);
+  }, [hydrated, spotifyAccount.connected, prefs.activeSource]);
+
+  // Enforce single active source if Spotify Connect starts playing externally
+  useEffect(() => {
+    if (spotifyConnect.active && spotifyConnect.isPlaying && prefsRef.current.activeSource === 'spotify') {
+      if (ambientAudioEngine.getSnapshot().isPlaying) ambientAudioEngine.pause();
+      if (youtubeAdapter.getSnapshot().isPlaying) youtubeAdapter.pause();
+    }
+  }, [spotifyConnect.active, spotifyConnect.isPlaying]);
+
   const allTracks = useMemo<AmbientTrack[]>(() => {
     const uploaded = prefs.uploadedTracks.map(uploadedMetaToAmbientTrack);
     return [...BUILTIN_AMBIENT_TRACKS, ...uploaded];
@@ -307,6 +455,14 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       // Pause external sources so only one source ever plays
       spotifyAdapter.pause();
       youtubeAdapter.pause();
+      if (
+        spotifyAccountRef.current.connected &&
+        spotifyAccountRef.current.user?.isPremium &&
+        spotifyConnectRef.current.active &&
+        spotifyConnectRef.current.isPlaying
+      ) {
+        void sendSpotifyPlayerCommand({ action: 'pause' });
+      }
 
       const url = await resolveTrackUrl(track);
       if (!url) {
@@ -359,12 +515,32 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrated, allTracks, playTrackInternal]);
 
-  // Pomodoro Alarm Ducking for both Ambient & YouTube (never alters saved volume)
+  // Pomodoro Alarm Ducking for Ambient, YouTube & active Premium Spotify Connect (never alters saved volume)
   useEffect(() => {
     const shouldDuck = (alarmPlaying || previewingDuck) && prefs.duckOnAlarm;
     ambientAudioEngine.setDucked(shouldDuck, prefs.duckRatio);
     youtubeAdapter.setDucked(shouldDuck, prefs.duckRatio);
-  }, [alarmPlaying, previewingDuck, prefs.duckOnAlarm, prefs.duckRatio]);
+
+    const spConn = spotifyConnectRef.current;
+    const spAcct = spotifyAccountRef.current;
+    if (
+      spAcct.connected &&
+      spAcct.user?.isPremium &&
+      spConn.active &&
+      spConn.device?.supportsVolume
+    ) {
+      if (shouldDuck && spotifyPreDuckVolumeRef.current === null) {
+        const currentVol = spConn.device.volumePercent ?? Math.round(prefs.volume * 100);
+        spotifyPreDuckVolumeRef.current = currentVol;
+        const duckedPct = Math.max(0, Math.round(currentVol * prefs.duckRatio));
+        void sendSpotifyPlayerCommand({ action: 'volume', volumePercent: duckedPct });
+      } else if (!shouldDuck && spotifyPreDuckVolumeRef.current !== null) {
+        const restorePct = spotifyPreDuckVolumeRef.current;
+        spotifyPreDuckVolumeRef.current = null;
+        void sendSpotifyPlayerCommand({ action: 'volume', volumePercent: restorePct });
+      }
+    }
+  }, [alarmPlaying, previewingDuck, prefs.duckOnAlarm, prefs.duckRatio, prefs.volume]);
 
   // Next / Previous track resolution with Queue, Shuffle & Repeat support
   const pickNextTrack = useCallback(
@@ -435,6 +611,14 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       }
       if (source !== 'spotify') {
         spotifyAdapter.pause();
+        if (
+          spotifyAccountRef.current.connected &&
+          spotifyAccountRef.current.user?.isPremium &&
+          spotifyConnectRef.current.active &&
+          spotifyConnectRef.current.isPlaying
+        ) {
+          void sendSpotifyPlayerCommand({ action: 'pause' });
+        }
       }
       if (source !== 'youtube') {
         youtubeAdapter.pause();
@@ -520,6 +704,19 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.45));
       ambientAudioEngine.setBaseVolume(clamped);
       youtubeAdapter.setBaseVolume(clamped);
+      if (
+        prefsRef.current.activeSource === 'spotify' &&
+        spotifyAccountRef.current.connected &&
+        spotifyAccountRef.current.user?.isPremium &&
+        spotifyConnectRef.current.active &&
+        spotifyConnectRef.current.device?.supportsVolume
+      ) {
+        const pct = Math.round(clamped * 100);
+        setSpotifyConnect((prev) =>
+          prev.device ? { ...prev, device: { ...prev.device, volumePercent: pct } } : prev,
+        );
+        void sendSpotifyPlayerCommand({ action: 'volume', volumePercent: pct });
+      }
       if (clamped > 0 && prefsRef.current.muted) {
         ambientAudioEngine.setMuted(false);
         youtubeAdapter.setMuted(false);
@@ -537,6 +734,16 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     const nextMuted = !prefsRef.current.muted;
     ambientAudioEngine.setMuted(nextMuted);
     youtubeAdapter.setMuted(nextMuted);
+    if (
+      prefsRef.current.activeSource === 'spotify' &&
+      spotifyAccountRef.current.connected &&
+      spotifyAccountRef.current.user?.isPremium &&
+      spotifyConnectRef.current.active &&
+      spotifyConnectRef.current.device?.supportsVolume
+    ) {
+      const pct = nextMuted ? 0 : Math.round(prefsRef.current.volume * 100);
+      void sendSpotifyPlayerCommand({ action: 'volume', volumePercent: pct });
+    }
     persistPrefs((prev) => ({ ...prev, muted: nextMuted }));
   }, [persistPrefs]);
 
@@ -845,19 +1052,114 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     }, 2500);
   }, [showToast]);
 
+  const playSpotifySyncedItem = useCallback(
+    async (opts: {
+      uri: string;
+      kind: 'playlist' | 'track' | 'album';
+      title: string;
+      externalUrl: string;
+    }) => {
+      ambientAudioEngine.pause();
+      youtubeAdapter.pause();
+      setAutoplayBlocked(false);
+
+      const acct = spotifyAccountRef.current;
+      const conn = spotifyConnectRef.current;
+
+      // If connected with Premium & an active Spotify Connect device, trigger Web API playback directly
+      if (acct.connected && acct.user?.isPremium && conn.active) {
+        const res = await sendSpotifyPlayerCommand(
+          opts.kind === 'track'
+            ? { action: 'play', uris: [opts.uri] }
+            : { action: 'play', contextUri: opts.uri },
+        );
+        if (res.ok) {
+          persistPrefs((prev) => ({ ...prev, activeSource: 'spotify', enabled: false }));
+          showToast(`Reproduciendo en ${conn.device?.name ?? 'Spotify'}: ${opts.title}`);
+          setTimeout(() => void refreshSpotifyConnect(), 450);
+          return;
+        }
+        if (res.error) {
+          showToast(`⚠ ${res.error}`);
+        }
+      }
+
+      // Fallback cleanly to official persistent Spotify Embed
+      loadSpotifyUrl(opts.externalUrl, opts.title);
+    },
+    [loadSpotifyUrl, persistPrefs, refreshSpotifyConnect, showToast],
+  );
+
   // --- UNIFIED PROVIDER-AWARE STATE & CONTROLS ---
   const playback = useMemo<UnifiedPlaybackState>(() => {
     if (prefs.activeSource === 'spotify') {
+      // Mode A: Connected Spotify Account with active Spotify Connect device (real Web API metadata + controls)
+      if (spotifyAccount.connected && spotifyConnect.active) {
+        const isPremium = Boolean(spotifyAccount.user?.isPremium);
+        const supportsVol = Boolean(isPremium && spotifyConnect.device?.supportsVolume);
+        const statusLabel = spotifyConnect.error
+          ? 'error'
+          : spotifyConnect.isPlaying
+            ? 'playing'
+            : 'paused';
+        return {
+          isPlaying: spotifyConnect.isPlaying,
+          isBuffering: false,
+          isReady: true,
+          statusLabel,
+          currentTimeSec: spotifyConnect.currentTimeSec,
+          durationSec: spotifyConnect.durationSec,
+          trackTitle: spotifyConnect.trackTitle || 'Spotify Connect',
+          trackArtist:
+            spotifyConnect.trackArtist || spotifyConnect.albumName || 'Spotify',
+          trackSubtitle: spotifyConnect.device?.name
+            ? `${spotifyConnect.trackArtist || 'Spotify'} · ${spotifyConnect.device.name}`
+            : spotifyConnect.trackArtist || 'Spotify Connect',
+          artworkUrl: spotifyConnect.artworkUrl,
+          activeDeviceName: spotifyConnect.device?.name,
+          playlistLength: 0,
+          playlistIndex: 0,
+          error: spotifyConnect.error,
+          capabilities: {
+            canPlayPause: isPremium,
+            canPrevNext: isPremium,
+            canSeek: isPremium && spotifyConnect.durationSec > 0,
+            canVolume: supportsVol,
+            canShuffle: false,
+            canRepeat: false,
+            prevNextReason: isPremium
+              ? undefined
+              : 'Spotify Web API requiere cuenta Spotify Premium para controlar reproducción.',
+            volumeReason: !isPremium
+              ? 'Spotify Web API requiere cuenta Spotify Premium para ajustar volumen.'
+              : 'El dispositivo Spotify activo no permite control remoto de volumen.',
+          },
+        };
+      }
+
+      // Mode B: Official Persistent Spotify Embed (honest Embed API capabilities)
       const active = prefs.activeSpotify;
       const hasUri = Boolean(active && resolveSpotifyUri(active));
+      const statusLabel = spotifySnap.error
+        ? 'error'
+        : spotifySnap.isBuffering
+          ? 'buffering'
+          : spotifySnap.isPlaying
+            ? 'playing'
+            : hasUri && spotifySnap.isReady
+              ? 'paused'
+              : 'idle';
       return {
         isPlaying: spotifySnap.isPlaying,
         isBuffering: spotifySnap.isBuffering,
         isReady: hasUri && spotifySnap.isReady,
+        statusLabel,
         currentTimeSec: spotifySnap.currentTimeSec,
         durationSec: spotifySnap.durationSec,
         trackTitle: active?.title ?? 'Sin enlace Spotify',
+        trackArtist: active ? `Spotify · ${active.kind}` : 'Conecta tu cuenta o pega una URL',
         trackSubtitle: active ? `Spotify · ${active.kind}` : 'Pega una URL en Música',
+        artworkUrl: null,
         playlistLength: 0,
         playlistIndex: 0,
         error: spotifySnap.error,
@@ -868,8 +1170,10 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
           canVolume: false,
           canShuffle: false,
           canRepeat: false,
-          prevNextReason: 'Spotify Embed no expone controles Anterior/Siguiente en su API externa.',
-          volumeReason: 'El volumen de Spotify se controla dentro del propio reproductor Spotify.',
+          prevNextReason:
+            'Spotify Embed no expone Anterior/Siguiente. Conecta tu cuenta Spotify Premium (SYNC WITH SPOTIFY) con un dispositivo activo para control completo.',
+          volumeReason:
+            'Spotify Embed no expone control externo de volumen. Usa el control dentro del reproductor o conecta tu cuenta Spotify Premium.',
         },
       };
     }
@@ -879,18 +1183,36 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       const ids = active ? resolveYouTubeIds(active) : {};
       const isEmbed = Boolean(active?.embeddable && (ids.videoId || ids.listId));
       const isPlaylist = Boolean(ids.listId || youtubeSnap.isPlaylist);
+      const liveVideoId = youtubeSnap.videoId || ids.videoId || '';
+      const artworkUrl = liveVideoId
+        ? `https://i.ytimg.com/vi/${encodeURIComponent(liveVideoId)}/hqdefault.jpg`
+        : null;
+      const statusLabel = youtubeSnap.error
+        ? 'error'
+        : youtubeSnap.isBuffering
+          ? 'buffering'
+          : youtubeSnap.isPlaying
+            ? 'playing'
+            : isEmbed && youtubeSnap.isReady
+              ? 'paused'
+              : 'idle';
       return {
         isPlaying: youtubeSnap.isPlaying,
         isBuffering: youtubeSnap.isBuffering,
         isReady: isEmbed && youtubeSnap.isReady,
+        statusLabel,
         currentTimeSec: youtubeSnap.currentTimeSec,
         durationSec: youtubeSnap.durationSec,
         trackTitle: youtubeSnap.videoTitle || active?.title || 'Sin enlace YouTube',
+        trackArtist:
+          youtubeSnap.videoAuthor ||
+          (active ? (active.embeddable ? 'YouTube Music' : 'Requiere apertura externa') : 'Pega una URL en Música'),
         trackSubtitle: active
           ? active.embeddable
             ? youtubeSnap.videoAuthor || (isPlaylist ? 'Playlist de YouTube' : 'YouTube Music')
             : 'Requiere apertura externa'
           : 'Pega una URL en Música',
+        artworkUrl,
         playlistLength: youtubeSnap.playlistLength,
         playlistIndex: youtubeSnap.playlistIndex,
         error: youtubeSnap.error,
@@ -909,17 +1231,28 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Default: OVERCLOCK Ambient & Personal Music Library
+    const ambientErr = localError ?? engineSnap.error;
+    const statusLabel = ambientErr
+      ? 'error'
+      : engineSnap.isBuffering
+        ? 'buffering'
+        : engineSnap.isPlaying
+          ? 'playing'
+          : 'paused';
     return {
       isPlaying: engineSnap.isPlaying,
       isBuffering: engineSnap.isBuffering,
       isReady: true,
+      statusLabel,
       currentTimeSec: engineSnap.currentTimeSec,
       durationSec: engineSnap.durationSec || currentTrack.durationSec,
       trackTitle: currentTrack.title,
+      trackArtist: currentTrack.artist,
       trackSubtitle: currentTrack.artist,
+      artworkUrl: null,
       playlistLength: allTracks.length,
       playlistIndex: Math.max(0, allTracks.findIndex((t) => t.id === currentTrack.id)),
-      error: localError ?? engineSnap.error,
+      error: ambientErr,
       capabilities: {
         canPlayPause: true,
         canPrevNext: true,
@@ -933,6 +1266,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     prefs.activeSource,
     prefs.activeSpotify,
     prefs.activeYouTube,
+    spotifyAccount,
+    spotifyConnect,
     spotifySnap,
     youtubeSnap,
     engineSnap,
@@ -944,6 +1279,17 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const unifiedTogglePlay = useCallback(async () => {
     const src = prefsRef.current.activeSource;
     if (src === 'spotify') {
+      if (spotifyAccountRef.current.connected && spotifyConnectRef.current.active) {
+        const nextAction = spotifyConnectRef.current.isPlaying ? 'pause' : 'play';
+        const res = await sendSpotifyPlayerCommand({ action: nextAction });
+        if (res.ok) {
+          setSpotifyConnect((prev) => ({ ...prev, isPlaying: nextAction === 'play' }));
+          setTimeout(() => void refreshSpotifyConnect(), 400);
+        } else if (res.error) {
+          showToast(`⚠ ${res.error}`);
+        }
+        return;
+      }
       spotifyAdapter.togglePlay();
       return;
     }
@@ -956,10 +1302,21 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     } else {
       await toggleAmbientPlay();
     }
-  }, [autoplayBlocked, playAmbient, toggleAmbientPlay]);
+  }, [autoplayBlocked, playAmbient, refreshSpotifyConnect, showToast, toggleAmbientPlay]);
 
   const unifiedNext = useCallback(async () => {
     const src = prefsRef.current.activeSource;
+    if (src === 'spotify') {
+      if (spotifyAccountRef.current.connected && spotifyConnectRef.current.active) {
+        const res = await sendSpotifyPlayerCommand({ action: 'next' });
+        if (res.ok) {
+          setTimeout(() => void refreshSpotifyConnect(), 450);
+        } else if (res.error) {
+          showToast(`⚠ ${res.error}`);
+        }
+      }
+      return;
+    }
     if (src === 'youtube') {
       youtubeAdapter.next();
       return;
@@ -967,10 +1324,21 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     if (src === 'ambient') {
       await nextTrack();
     }
-  }, [nextTrack]);
+  }, [nextTrack, refreshSpotifyConnect, showToast]);
 
   const unifiedPrevious = useCallback(async () => {
     const src = prefsRef.current.activeSource;
+    if (src === 'spotify') {
+      if (spotifyAccountRef.current.connected && spotifyConnectRef.current.active) {
+        const res = await sendSpotifyPlayerCommand({ action: 'previous' });
+        if (res.ok) {
+          setTimeout(() => void refreshSpotifyConnect(), 450);
+        } else if (res.error) {
+          showToast(`⚠ ${res.error}`);
+        }
+      }
+      return;
+    }
     if (src === 'youtube') {
       youtubeAdapter.previous();
       return;
@@ -978,20 +1346,29 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     if (src === 'ambient') {
       await prevTrack();
     }
-  }, [prevTrack]);
+  }, [prevTrack, refreshSpotifyConnect, showToast]);
 
-  const unifiedSeek = useCallback((seconds: number) => {
-    const src = prefsRef.current.activeSource;
-    if (src === 'spotify') {
-      spotifyAdapter.seek(seconds);
-      return;
-    }
-    if (src === 'youtube') {
-      youtubeAdapter.seek(seconds);
-      return;
-    }
-    ambientAudioEngine.seek(seconds);
-  }, []);
+  const unifiedSeek = useCallback(
+    (seconds: number) => {
+      const src = prefsRef.current.activeSource;
+      if (src === 'spotify') {
+        if (spotifyAccountRef.current.connected && spotifyConnectRef.current.active) {
+          const clamped = Math.max(0, Math.floor(seconds));
+          setSpotifyConnect((prev) => ({ ...prev, currentTimeSec: clamped }));
+          void sendSpotifyPlayerCommand({ action: 'seek', positionMs: clamped * 1000 });
+          return;
+        }
+        spotifyAdapter.seek(seconds);
+        return;
+      }
+      if (src === 'youtube') {
+        youtubeAdapter.seek(seconds);
+        return;
+      }
+      ambientAudioEngine.seek(seconds);
+    },
+    [],
+  );
 
   const value = useMemo<MusicContextValue>(
     () => ({
@@ -1004,6 +1381,17 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       playback,
       spotifyState: spotifySnap,
       youtubeState: youtubeSnap,
+      spotifyAccount,
+      spotifyConnect,
+      spotifyPlaylists,
+      spotifySavedTracks,
+      spotifyLibraryLoading,
+      spotifyLibraryWarnings,
+      refreshSpotifySession,
+      refreshSpotifyLibrary,
+      refreshSpotifyConnect,
+      disconnectSpotify,
+      playSpotifySyncedItem,
       isPlaying: playback.isPlaying,
       isBuffering: playback.isBuffering,
       isDucked: engineSnap.isDucked,
@@ -1056,6 +1444,17 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       playback,
       spotifySnap,
       youtubeSnap,
+      spotifyAccount,
+      spotifyConnect,
+      spotifyPlaylists,
+      spotifySavedTracks,
+      spotifyLibraryLoading,
+      spotifyLibraryWarnings,
+      refreshSpotifySession,
+      refreshSpotifyLibrary,
+      refreshSpotifyConnect,
+      disconnectSpotify,
+      playSpotifySyncedItem,
       engineSnap.isDucked,
       autoplayBlocked,
       missingBlobTrackIds,

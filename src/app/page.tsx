@@ -487,8 +487,8 @@ export default function HomePage() {
             <span className="oc-pulse-red" />
             PRÓXIMOS EXÁMENES
           </div>
-          <Link href="/exams" className="oc-btn oc-btn-ghost !text-[10px] !py-1 !px-2.5 !min-h-[28px]">
-            VER TODOS →
+          <Link href="/subjects" className="oc-btn oc-btn-ghost !text-[10px] !py-1 !px-2.5 !min-h-[28px]">
+            VER EN MATERIAS →
           </Link>
         </div>
 
@@ -496,10 +496,10 @@ export default function HomePage() {
           <div className="oc-panel text-center py-5 font-mono-oc text-[11px] text-[var(--text3)]">
             Sin exámenes próximos —{' '}
             <Link
-              href="/exams"
+              href="/subjects"
               className="text-[var(--accent)] hover:underline font-hud tracking-widest uppercase ml-1"
             >
-              AGENDAR EXAMEN →
+              AGENDAR DESDE MATERIAS →
             </Link>
           </div>
         ) : (
@@ -508,10 +508,13 @@ export default function HomePage() {
               const subj = exam.subjectId ? subjectById.get(exam.subjectId) : undefined;
               const color = subj?.color || 'var(--accent)';
               const status = resolveExamStatus(exam, nowMs, resolvedTimezone);
+              const targetHref = exam.subjectId
+                ? `/subjects?subject=${encodeURIComponent(exam.subjectId)}`
+                : '/subjects';
               return (
                 <Link
                   key={exam.id}
-                  href="/exams"
+                  href={targetHref}
                   className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg2)] px-4 py-3 hover:border-[var(--border2)] transition-colors ${
                     status === 'today-state' ? 'bg-[var(--amber-glow)]' : ''
                   }`}

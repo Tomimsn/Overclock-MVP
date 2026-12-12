@@ -71,6 +71,7 @@ export interface YouTubeAdapterSnapshot {
   isBuffering: boolean;
   currentTimeSec: number;
   durationSec: number;
+  videoId: string;
   videoTitle: string;
   videoAuthor: string;
   isPlaylist: boolean;
@@ -172,6 +173,7 @@ class YouTubeAdapter {
     isBuffering: false,
     currentTimeSec: 0,
     durationSec: 0,
+    videoId: '',
     videoTitle: '',
     videoAuthor: '',
     isPlaylist: false,
@@ -227,6 +229,7 @@ class YouTubeAdapter {
       const duration = Number(this.player.getDuration?.() ?? 0);
 
       this.update({
+        videoId: data?.video_id || this.snapshot.videoId,
         videoTitle: data?.title || this.snapshot.videoTitle,
         videoAuthor: data?.author || this.snapshot.videoAuthor,
         isPlaylist: playlistLength > 1 || this.snapshot.isPlaylist,
@@ -278,6 +281,7 @@ class YouTubeAdapter {
         isBuffering: false,
         currentTimeSec: 0,
         durationSec: 0,
+        videoId: params.videoId ?? '',
         videoTitle: '',
         videoAuthor: '',
         isPlaylist,
@@ -306,6 +310,7 @@ class YouTubeAdapter {
       isBuffering: false,
       currentTimeSec: 0,
       durationSec: 0,
+      videoId: params.videoId ?? '',
       videoTitle: '',
       videoAuthor: '',
       isPlaylist,
@@ -483,6 +488,7 @@ class YouTubeAdapter {
       isBuffering: false,
       currentTimeSec: 0,
       durationSec: 0,
+      videoId: '',
       videoTitle: '',
       videoAuthor: '',
       isPlaylist: false,

@@ -2,7 +2,7 @@
  * Static catalogues migrated from the legacy app and extended for
  * reliable backgrounds and the procedural Web Audio system.
  */
-import type { CompletionSoundId, PresetId, Settings, StartSoundId } from './types';
+import type { CompletionSoundId, PresetId, Settings, StartSoundId, TimerDesignId } from './types';
 
 export const PRESETS: Record<Exclude<PresetId, 'custom'>, { focus: number; brk: number; longBrk: number }> = {
   popular: { focus: 20, brk: 5, longBrk: 15 },
@@ -62,6 +62,62 @@ export {
 export const DEFAULT_DAILY_GOAL_MINUTES = 120;
 export const DAILY_GOAL_LIMITS = { min: 15, max: 720, step: 15 } as const;
 export const DAILY_GOAL_PRESETS = [60, 120, 180, 240] as const;
+
+export const DEFAULT_TIMER_DESIGN: TimerDesignId = 'telemetry-ring';
+
+export interface TimerDesignDef {
+  id: TimerDesignId;
+  number: number;
+  name: string;
+  subtitle: string;
+  description: string;
+}
+
+/** Six selectable Pomodoro timer interface layouts (default: #2 Telemetry Ring). */
+export const TIMER_DESIGNS: TimerDesignDef[] = [
+  {
+    id: 'racing-gauge',
+    number: 1,
+    name: 'RACING GAUGE',
+    subtitle: 'Tacómetro de Competición',
+    description: 'Tacómetro circular con escala numérica, zonas de telemetría y módulos laterales.',
+  },
+  {
+    id: 'telemetry-ring',
+    number: 2,
+    name: 'TELEMETRY RING',
+    subtitle: 'Anillo Minimalista',
+    description: 'Anillo circular limpio con mayor presencia visual, foco central y barra de siguiente fase.',
+  },
+  {
+    id: 'pit-wall',
+    number: 3,
+    name: 'PIT WALL',
+    subtitle: 'Centro de Control',
+    description: 'Panel modular de ingeniería con arco compacto, barra segmentada y métricas en vivo.',
+  },
+  {
+    id: 'digital-racing',
+    number: 4,
+    name: 'DIGITAL RACING',
+    subtitle: 'Display de Competición',
+    description: 'Cronómetro digital de alto impacto con columnas LED laterales de progreso e intensidad.',
+  },
+  {
+    id: 'performance-arc',
+    number: 5,
+    name: 'PERFORMANCE ARC',
+    subtitle: 'Arco de Rendimiento',
+    description: 'Arco semicircular de 180° con marcadores porcentuales y tarjetas de sesión.',
+  },
+  {
+    id: 'hybrid-cockpit',
+    number: 6,
+    name: 'HYBRID COCKPIT',
+    subtitle: 'Instrumento Híbrido',
+    description: 'Instrumento circular rodeado de módulos de telemetría diaria y dock inferior de control.',
+  },
+];
 
 export interface BackgroundDef {
   id: string;
@@ -297,6 +353,7 @@ export const DEFAULT_SETTINGS: Settings = {
   examTimezone: 'auto',
   maxCycles: DEFAULT_MAX_CYCLES,
   dailyGoalMinutes: DEFAULT_DAILY_GOAL_MINUTES,
+  timerDesign: DEFAULT_TIMER_DESIGN,
 };
 
 export const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const;

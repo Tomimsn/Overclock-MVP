@@ -7,7 +7,6 @@ import {
   Activity,
   BookOpen,
   Calendar,
-  CheckSquare,
   Clock,
   Home,
   Music,
@@ -21,10 +20,9 @@ const NAV_ITEMS = [
   { href: '/session', label: 'SESIÓN DE ENFOQUE', icon: Clock },
   { href: '/music', label: 'MÚSICA', icon: Music },
   { href: '/telemetry', label: 'TELEMETRÍA', icon: Activity },
-  { href: '/subjects', label: 'MATERIAS', icon: BookOpen },
+  { href: '/subjects', label: 'MATERIAS Y EXÁMENES', icon: BookOpen },
   { href: '/dump', label: 'DESCARGA MENTAL', icon: PenLine },
   { href: '/calendar', label: 'CALENDARIO', icon: Calendar },
-  { href: '/exams', label: 'EXÁMENES', icon: CheckSquare },
 ] as const;
 
 export const Sidebar = React.memo(function Sidebar() {

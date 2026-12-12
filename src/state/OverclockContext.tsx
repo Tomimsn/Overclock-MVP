@@ -113,7 +113,10 @@ export interface OverclockDataContextValue {
   // Subjects
   addSubject: (input: { name: string; color: string; icon: string }) => void;
   updateSubject: (id: string, input: { name: string; color: string; icon: string }) => void;
-  deleteSubject: (id: string) => void;
+  deleteSubject: (
+    id: string,
+    options?: { examAction?: 'delete' | 'reassign'; reassignToSubjectId?: string },
+  ) => void;
   // Sessions
   recordManualOrCompletedSession: (minutes: number, subjectId: string) => void;
   // Dump notes
@@ -122,8 +125,9 @@ export interface OverclockDataContextValue {
   toggleNoteExplore: (id: string) => void;
   toggleNoteComplete: (id: string) => void;
   deleteDumpNote: (id: string) => void;
-  // Exams & Exam notes
-  saveExam: (input: Omit<Exam, 'id' | 'createdAt'> & { id?: string }) => void;
+  // Exams & Exam notes (strictly subject-scoped)
+  saveExam: (input: Omit<Exam, 'id' | 'createdAt'> & { id?: string }) => boolean;
+  reassignExamSubject: (examId: string, targetSubjectId: string) => boolean;
   deleteExam: (id: string) => void;
   addExamNote: (text: string) => void;
   deleteExamNote: (id: string) => void;
@@ -599,19 +603,50 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteSubject = useCallback(
-    (id: string) => {
+    (
+      id: string,
+      options?: { examAction?: 'delete' | 'reassign'; reassignToSubjectId?: string },
+    ) => {
+      const action = options?.examAction ?? 'delete';
+      const targetId = options?.reassignToSubjectId;
       setData((prev) => {
         const nextSubjects = prev.subjects.filter((s) => s.id !== id);
         const nextSettings =
           prev.settings.lastSubject === id
             ? { ...prev.settings, lastSubject: '' }
             : prev.settings;
+
+        const hasValidTarget =
+          action === 'reassign' &&
+          Boolean(targetId) &&
+          nextSubjects.some((s) => s.id === targetId);
+
+        let nextExams = prev.exams;
+        const hadExams = prev.exams.some((e) => e.subjectId === id);
+        if (hadExams) {
+          if (hasValidTarget && targetId) {
+            nextExams = prev.exams.map((e) =>
+              e.subjectId === id ? { ...e, subjectId: targetId } : e,
+            );
+          } else {
+            nextExams = prev.exams.filter((e) => e.subjectId !== id);
+          }
+        }
+
         const repo = getBrowserRepository();
         repo.saveSubjects(nextSubjects);
+        if (nextExams !== prev.exams) {
+          repo.saveExams(nextExams);
+        }
         if (nextSettings !== prev.settings) {
           repo.saveSettings(nextSettings);
         }
-        return { ...prev, subjects: nextSubjects, settings: nextSettings };
+        return {
+          ...prev,
+          subjects: nextSubjects,
+          exams: nextExams,
+          settings: nextSettings,
+        };
       });
       showToast('Materia eliminada.');
     },
@@ -693,20 +728,33 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // --- EXAMS ---
+  // --- EXAMS (strictly associated with an existing subject) ---
   const saveExam = useCallback(
-    (input: Omit<Exam, 'id' | 'createdAt'> & { id?: string }) => {
+    (input: Omit<Exam, 'id' | 'createdAt'> & { id?: string }): boolean => {
+      const targetSubjectId = (input.subjectId ?? '').trim();
+      const subjectExists = dataRef.current.subjects.some((s) => s.id === targetSubjectId);
+      if (!targetSubjectId || !subjectExists) {
+        showToast('⚠ Todo examen debe estar asociado a una materia existente.');
+        return false;
+      }
+
       const isEdit = Boolean(input.id);
       setData((prev) => {
+        if (!prev.subjects.some((s) => s.id === targetSubjectId)) {
+          return prev;
+        }
         let nextExams: Exam[];
         if (isEdit) {
           nextExams = prev.exams.map((e) =>
-            e.id === input.id ? { ...e, ...input, id: e.id } : e,
+            e.id === input.id
+              ? { ...e, ...input, subjectId: targetSubjectId, id: e.id }
+              : e,
           );
         } else {
           const created: Exam = {
             ...input,
-            id: `ex_${Date.now()}`,
+            subjectId: targetSubjectId,
+            id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             createdAt: new Date().toISOString(),
           };
           nextExams = [...prev.exams, created];
@@ -715,6 +763,27 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
         return { ...prev, exams: nextExams };
       });
       showToast(isEdit ? '✓ EXAMEN ACTUALIZADO' : '✓ EXAMEN CREADO');
+      return true;
+    },
+    [showToast],
+  );
+
+  const reassignExamSubject = useCallback(
+    (examId: string, targetSubjectId: string): boolean => {
+      if (!targetSubjectId || !dataRef.current.subjects.some((s) => s.id === targetSubjectId)) {
+        showToast('⚠ Selecciona una materia válida.');
+        return false;
+      }
+      setData((prev) => {
+        if (!prev.subjects.some((s) => s.id === targetSubjectId)) return prev;
+        const nextExams = prev.exams.map((e) =>
+          e.id === examId ? { ...e, subjectId: targetSubjectId } : e,
+        );
+        getBrowserRepository().saveExams(nextExams);
+        return { ...prev, exams: nextExams };
+      });
+      showToast('✓ EXAMEN ASOCIADO A LA MATERIA');
+      return true;
     },
     [showToast],
   );
@@ -1172,6 +1241,7 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       toggleNoteComplete,
       deleteDumpNote,
       saveExam,
+      reassignExamSubject,
       deleteExam,
       addExamNote,
       deleteExamNote,
@@ -1219,6 +1289,7 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       toggleNoteComplete,
       deleteDumpNote,
       saveExam,
+      reassignExamSubject,
       deleteExam,
       addExamNote,
       deleteExamNote,
