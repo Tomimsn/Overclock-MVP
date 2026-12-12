@@ -16,7 +16,10 @@ import { useOverclockData } from '@/state/OverclockContext';
 
 export default function TelemetryPage() {
   const { data, telemetry } = useOverclockData();
-  const theme = useMemo(() => resolveTheme(data.settings.theme), [data.settings.theme]);
+  const theme = useMemo(
+    () => resolveTheme(data.settings.theme, data.settings.customThemes),
+    [data.settings.theme, data.settings.customThemes],
+  );
 
   const last14Days = useMemo(
     () => deriveRecentDays(telemetry.heatmap, 14),

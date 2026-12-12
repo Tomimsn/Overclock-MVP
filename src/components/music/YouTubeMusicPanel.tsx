@@ -192,13 +192,31 @@ export function YouTubeMusicPanel() {
                 </div>
               </div>
 
+              {active.fallbackReason && isEmbed && (
+                <div className="rounded-[8px] border border-[rgba(245,158,11,0.35)] bg-[var(--amber-glow)] px-3 py-2 font-mono-oc text-[10px] text-[var(--amber)] flex items-center gap-2">
+                  <Info size={13} className="shrink-0" />
+                  <span>{active.fallbackReason}</span>
+                </div>
+              )}
+
               {youtubeState.error && (
                 <div
                   role="alert"
-                  className="rounded-[3px] border border-[rgba(239,68,68,0.35)] bg-[var(--red-glow)] px-3 py-2 font-mono-oc text-[11px] text-[var(--red)] flex items-center gap-2"
+                  className="rounded-[8px] border border-[rgba(239,68,68,0.35)] bg-[var(--red-glow)] px-3 py-2.5 font-mono-oc text-[11px] text-[var(--red)] flex flex-wrap items-center justify-between gap-2"
                 >
-                  <AlertTriangle size={14} className="shrink-0" />
-                  <span>{youtubeState.error}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle size={14} className="shrink-0" />
+                    <span>{youtubeState.error}</span>
+                  </div>
+                  <a
+                    href={active.originalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="oc-btn oc-btn-outline !py-1 !px-2.5 !min-h-[26px] !text-[10px] shrink-0"
+                  >
+                    <ExternalLink size={11} />
+                    ABRIR EN YT MUSIC
+                  </a>
                 </div>
               )}
 

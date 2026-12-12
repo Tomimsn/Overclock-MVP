@@ -192,6 +192,9 @@ export function parseYouTubeMusicUrl(rawInput: string): YouTubeParseResult {
     } else if (path.startsWith('/shorts/')) {
       const seg = path.split('/')[2];
       if (seg && YT_VIDEO_ID_RE.test(seg)) videoId = seg;
+    } else if (path.startsWith('/live/')) {
+      const seg = path.split('/')[2];
+      if (seg && YT_VIDEO_ID_RE.test(seg)) videoId = seg;
     }
   }
 
@@ -202,6 +205,7 @@ export function parseYouTubeMusicUrl(rawInput: string): YouTubeParseResult {
       ? `https://www.youtube-nocookie.com/embed/${videoId}?list=${encodeURIComponent(listId!)}&rel=0&modestbranding=1`
       : `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`;
 
+    const isRadioParam = Boolean(listId && /^RD/i.test(listId));
     return {
       ok: true,
       embeddable: true,
@@ -211,6 +215,9 @@ export function parseYouTubeMusicUrl(rawInput: string): YouTubeParseResult {
       youtubeVideoId: videoId,
       youtubeListId: hasEmbeddableList && listId ? listId : undefined,
       defaultTitle: `YouTube Music · ${videoId}`,
+      fallbackReason: isRadioParam
+        ? 'Se cargó la canción principal; las radios automáticas (RD*) de YouTube Music no son embebibles como playlist.'
+        : undefined,
     };
   }
 

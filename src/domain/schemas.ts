@@ -17,6 +17,7 @@ import {
 import type {
   AppData,
   CustomBackgroundMeta,
+  CustomThemeConfig,
   DumpNote,
   Exam,
   ExamNote,
@@ -30,6 +31,25 @@ export const BACKUP_VERSION = '1.0.0';
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const VALID_BG_IDS = new Set(BACKGROUNDS.map((b) => b.id));
 const CUSTOM_BG_ID_RE = /^custom_bg_[a-zA-Z0-9_-]{4,64}$/;
+const CUSTOM_THEME_ID_RE = /^custom_theme_[a-zA-Z0-9_-]{4,64}$/;
+
+export const customThemeSchema = z.object({
+  id: z.string().regex(CUSTOM_THEME_ID_RE),
+  name: z.string().trim().min(1).max(48),
+  bg: z.string().regex(HEX_COLOR_RE),
+  bg2: z.string().regex(HEX_COLOR_RE),
+  bg3: z.string().regex(HEX_COLOR_RE),
+  accent: z.string().regex(HEX_COLOR_RE),
+  accent2: z.string().regex(HEX_COLOR_RE),
+  text: z.string().regex(HEX_COLOR_RE),
+  text2: z.string().regex(HEX_COLOR_RE),
+  border: z.string().regex(HEX_COLOR_RE),
+  glowIntensity: z.number().finite().min(0).max(100).catch(45),
+  panelOpacity: z.number().finite().min(65).max(100).catch(94),
+  gradient: z.string().max(240).optional(),
+  createdAt: z.string().catch(() => new Date().toISOString()),
+  updatedAt: z.string().catch(() => new Date().toISOString()),
+});
 
 export function isSafeHttpUrl(url: string): boolean {
   try {
@@ -149,6 +169,7 @@ export const settingsSchema = z
     showQuotes: z.boolean().optional(),
     customQuotes: z.array(z.string().max(500)).optional(),
     customBackgrounds: z.array(z.unknown()).optional(),
+    customThemes: z.array(z.unknown()).optional(),
     lastSubject: z.string().optional(),
     examTimezone: z.string().optional(),
     maxCycles: z.number().int().min(1).max(10).optional(),
@@ -166,7 +187,19 @@ export function normalizeSettings(raw: unknown): Settings {
   const parsed = settingsSchema.safeParse(raw);
   const input = parsed.success ? parsed.data : {};
 
-  const resolvedTheme = resolveTheme(input.theme ?? input.mode);
+  const customThemes: CustomThemeConfig[] = [];
+  if (Array.isArray(input.customThemes)) {
+    const seen = new Set<string>();
+    for (const item of input.customThemes) {
+      const res = customThemeSchema.safeParse(item);
+      if (res.success && !seen.has(res.data.id)) {
+        seen.add(res.data.id);
+        customThemes.push(res.data);
+      }
+    }
+  }
+
+  const resolvedTheme = resolveTheme(input.theme ?? input.mode, customThemes);
 
   const customBackgrounds: CustomBackgroundMeta[] = [];
   if (Array.isArray(input.customBackgrounds)) {
@@ -213,6 +246,7 @@ export function normalizeSettings(raw: unknown): Settings {
     showQuotes: input.showQuotes ?? DEFAULT_SETTINGS.showQuotes,
     customQuotes: input.customQuotes ?? [...DEFAULT_SETTINGS.customQuotes],
     customBackgrounds,
+    customThemes,
     lastSubject: input.lastSubject ?? DEFAULT_SETTINGS.lastSubject,
     examTimezone: input.examTimezone ?? DEFAULT_SETTINGS.examTimezone,
     maxCycles: input.maxCycles ?? DEFAULT_MAX_CYCLES,
@@ -366,6 +400,11 @@ export function mergeAppData(current: AppData, incoming: AppData): AppData {
     incoming.settings.customBackgrounds ?? [],
     (b) => b.id,
   );
+  const mergedCustomThemes = dedupeByKey(
+    current.settings.customThemes ?? [],
+    incoming.settings.customThemes ?? [],
+    (t) => t.id,
+  );
   return {
     sessions: dedupeByKey(current.sessions, incoming.sessions, (s) => `${s.id}::${s.timestamp}`),
     subjects: dedupeByKey(current.subjects, incoming.subjects, (s) => s.id),
@@ -376,6 +415,7 @@ export function mergeAppData(current: AppData, incoming: AppData): AppData {
     settings: {
       ...current.settings,
       customBackgrounds: mergedCustomBgs,
+      customThemes: mergedCustomThemes,
       customQuotes: Array.from(
         new Set([...current.settings.customQuotes, ...incoming.settings.customQuotes]),
       ),

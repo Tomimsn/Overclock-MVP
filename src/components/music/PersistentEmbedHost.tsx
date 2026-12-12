@@ -40,12 +40,13 @@ function useDockRect(dockEl: HTMLElement | null): DockRect | null {
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     ro?.observe(dockEl);
     window.addEventListener('resize', measure, { passive: true });
-    window.addEventListener('scroll', measure, { passive: true });
+    // Capture-phase scroll listener tracks nested scrolling containers (e.g. `.oc-main`)
+    window.addEventListener('scroll', measure, { passive: true, capture: true });
 
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure);
+      window.removeEventListener('scroll', measure, { capture: true });
     };
   }, [dockEl]);
 
@@ -129,13 +130,17 @@ export const PersistentEmbedHost = React.memo(function PersistentEmbedHost() {
                 overflow: 'hidden',
               }
             : {
+                // Keep hidden audio host inside viewport bounds (1px x 1px) so Chromium
+                // never throttles cross-origin iframes or blocks background audio/onReady.
                 position: 'fixed',
-                top: 0,
-                left: -9999,
-                width: 340,
-                height: spotifyHeight,
-                opacity: 0,
+                bottom: 0,
+                right: 0,
+                width: 1,
+                height: 1,
+                opacity: 0.01,
                 pointerEvents: 'none',
+                zIndex: -1,
+                overflow: 'hidden',
               }
         }
       />
@@ -158,12 +163,14 @@ export const PersistentEmbedHost = React.memo(function PersistentEmbedHost() {
               }
             : {
                 position: 'fixed',
-                top: 0,
-                left: -9999,
-                width: 340,
-                height: 192,
-                opacity: 0,
+                bottom: 0,
+                right: 0,
+                width: 1,
+                height: 1,
+                opacity: 0.01,
                 pointerEvents: 'none',
+                zIndex: -1,
+                overflow: 'hidden',
               }
         }
       />

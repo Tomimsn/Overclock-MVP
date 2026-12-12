@@ -1,13 +1,17 @@
 /**
  * Official YouTube IFrame Player API Adapter (`https://www.youtube.com/iframe_api`).
  *
- * Uses `https://www.youtube-nocookie.com` host for privacy-enhanced official embedding.
- * Supports:
- * - Play / Pause / Resume (`playVideo`, `pauseVideo`)
- * - Playlist Previous / Next (`previousVideo`, `nextVideo`) ONLY when active content is a playlist
- * - Seek (`seekTo`)
- * - Volume & Mute (`setVolume`, `mute`, `unMute`) — including Pomodoro Alarm Ducking!
- * - Real-time playback state & current video title sync
+ * Root-cause fixes implemented:
+ * 1. Uses the standard `https://www.youtube.com` IFrame API host (avoiding
+ *    `youtube-nocookie.com` postMessage handshake stalls and Error 150/153 on playlists).
+ * 2. Eliminates `loadYouTubeIFrameApi()` script-already-loaded race condition via
+ *    `YT.ready()` + readiness polling fallback.
+ * 3. Omits `videoId` cleanly on playlist-only URLs (`list=PL...`) and recreates
+ *    cleanly if the prior player was in an errored state.
+ * 4. Syncs real title, author, videoId (thumbnail), duration, and playlist length
+ *    immediately on `onReady`, `CUED (5)`, and `PLAYING (1)`.
+ * 5. Queues `play()` requests triggered while the iframe is still initializing so
+ *    user clicks never silently drop.
  */
 
 export interface YTPlayerInstance {
@@ -48,6 +52,7 @@ export interface YTGlobalNamespace {
       };
     },
   ) => YTPlayerInstance;
+  ready?: (cb: () => void) => void;
   PlayerState?: {
     UNSTARTED: number;
     ENDED: number;
@@ -74,6 +79,7 @@ export interface YouTubeAdapterSnapshot {
   videoId: string;
   videoTitle: string;
   videoAuthor: string;
+  thumbnailUrl: string | null;
   isPlaylist: boolean;
   playlistLength: number;
   playlistIndex: number;
@@ -86,8 +92,8 @@ const YT_API_SRC = 'https://www.youtube.com/iframe_api';
 
 let ytApiPromise: Promise<YTGlobalNamespace> | null = null;
 
-/** Lazily loads the official YouTube IFrame Player API once per browser session. */
-export function loadYouTubeIFrameApi(timeoutMs = 12_000): Promise<YTGlobalNamespace> {
+/** Lazily loads the official YouTube IFrame Player API once per browser session (race-free). */
+export function loadYouTubeIFrameApi(timeoutMs = 15_000): Promise<YTGlobalNamespace> {
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('Entorno sin navegador'));
   }
@@ -98,21 +104,51 @@ export function loadYouTubeIFrameApi(timeoutMs = 12_000): Promise<YTGlobalNamesp
 
   ytApiPromise = new Promise<YTGlobalNamespace>((resolve, reject) => {
     let settled = false;
-    const timer = setTimeout(() => {
+    let pollId: ReturnType<typeof setInterval> | null = null;
+
+    const finishOk = (yt: YTGlobalNamespace) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
+      if (pollId) clearInterval(pollId);
+      resolve(yt);
+    };
+
+    const finishErr = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (pollId) clearInterval(pollId);
       ytApiPromise = null;
-      reject(new Error('No se pudo inicializar la API oficial de YouTube IFrame.'));
+      reject(err);
+    };
+
+    const timer = setTimeout(() => {
+      finishErr(
+        new Error(
+          'No se pudo inicializar la API oficial de YouTube IFrame (verifica bloqueadores de anuncios o conexión).',
+        ),
+      );
     }, timeoutMs);
+
+    // Fallback poll in case script finished loading before our callback was attached
+    pollId = setInterval(() => {
+      if (window.YT?.Player) {
+        finishOk(window.YT);
+      }
+    }, 150);
+
+    if (typeof window.YT?.ready === 'function') {
+      window.YT.ready(() => {
+        if (window.YT?.Player) finishOk(window.YT);
+      });
+    }
 
     const prevReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       prevReady?.();
-      if (settled) return;
       if (window.YT?.Player) {
-        settled = true;
-        clearTimeout(timer);
-        resolve(window.YT);
+        finishOk(window.YT);
       }
     };
 
@@ -122,11 +158,7 @@ export function loadYouTubeIFrameApi(timeoutMs = 12_000): Promise<YTGlobalNamesp
       script.src = YT_API_SRC;
       script.async = true;
       script.onerror = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        ytApiPromise = null;
-        reject(new Error('Error de red al cargar el reproductor oficial de YouTube.'));
+        finishErr(new Error('Error de red al cargar el reproductor oficial de YouTube.'));
       };
       document.head.appendChild(script);
     }
@@ -138,16 +170,18 @@ export function loadYouTubeIFrameApi(timeoutMs = 12_000): Promise<YTGlobalNamesp
 function mapYouTubeError(code: number): string {
   switch (code) {
     case 2:
-      return 'El enlace de YouTube contiene un parámetro inválido.';
+      return 'El enlace de YouTube contiene un ID o parámetro inválido.';
     case 5:
-      return 'El contenido no pudo reproducirse en el reproductor HTML5.';
+      return 'El contenido no pudo reproducirse en el reproductor HTML5 de este navegador.';
     case 100:
       return 'El video o pista fue eliminado o marcado como privado en YouTube.';
     case 101:
     case 150:
-      return 'El propietario restringió la reproducción embebida. Usa "Abrir en YouTube Music".';
+      return 'El propietario o sello discográfico restringió la reproducción embebida. Usa "ABRIR EN YT MUSIC".';
+    case 153:
+      return 'Error de configuración de reproductor embebido (153). Intenta recargar el enlace o abrirlo en YouTube Music.';
     default:
-      return 'No se pudo reproducir este enlace embebido de YouTube.';
+      return `No se pudo reproducir este enlace embebido de YouTube (código ${code}).`;
   }
 }
 
@@ -161,6 +195,7 @@ class YouTubeAdapter {
   private hostElement: HTMLElement | null = null;
   private activeKey: string | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingPlay = false;
 
   private baseVolume = 0.45;
   private muted = false;
@@ -176,6 +211,7 @@ class YouTubeAdapter {
     videoId: '',
     videoTitle: '',
     videoAuthor: '',
+    thumbnailUrl: null,
     isPlaylist: false,
     playlistLength: 0,
     playlistIndex: 0,
@@ -193,6 +229,15 @@ class YouTubeAdapter {
 
   getSnapshot(): YouTubeAdapterSnapshot {
     return this.snapshot;
+  }
+
+  /** Allows enriching metadata from official YouTube oEmbed before playback starts. */
+  applyExternalMetadata(meta: { title?: string; author?: string; thumbnailUrl?: string | null }): void {
+    this.update({
+      videoTitle: this.snapshot.videoTitle || meta.title || '',
+      videoAuthor: this.snapshot.videoAuthor || meta.author || '',
+      thumbnailUrl: this.snapshot.thumbnailUrl || meta.thumbnailUrl || null,
+    });
   }
 
   private update(patch: Partial<YouTubeAdapterSnapshot>): void {
@@ -213,7 +258,7 @@ class YouTubeAdapter {
       const target = this.ducked ? this.baseVolume * this.duckRatio : this.baseVolume;
       this.player.setVolume(Math.round(clamp01(target) * 100));
     } catch {
-      // Ignore player state errors
+      // Ignore transient iframe state errors
     }
   }
 
@@ -227,11 +272,15 @@ class YouTubeAdapter {
         playlistLength > 0 ? Math.max(0, this.player.getPlaylistIndex?.() ?? 0) : 0;
       const currentTime = Number(this.player.getCurrentTime?.() ?? 0);
       const duration = Number(this.player.getDuration?.() ?? 0);
+      const nextVideoId = data?.video_id || this.snapshot.videoId;
 
       this.update({
-        videoId: data?.video_id || this.snapshot.videoId,
+        videoId: nextVideoId,
         videoTitle: data?.title || this.snapshot.videoTitle,
         videoAuthor: data?.author || this.snapshot.videoAuthor,
+        thumbnailUrl: nextVideoId
+          ? `https://i.ytimg.com/vi/${encodeURIComponent(nextVideoId)}/hqdefault.jpg`
+          : this.snapshot.thumbnailUrl,
         isPlaylist: playlistLength > 1 || this.snapshot.isPlaylist,
         playlistLength,
         playlistIndex,
@@ -265,16 +314,30 @@ class YouTubeAdapter {
     const key = `${params.videoId ?? ''}|${params.listId ?? ''}`;
     if (!params.videoId && !params.listId) return;
 
-    // Exact same content already mounted on same persistent host -> zero reload!
-    if (this.player && this.hostElement === container && this.activeKey === key) {
+    // Exact same content already mounted cleanly on same persistent host -> zero reload!
+    if (
+      this.player &&
+      this.hostElement === container &&
+      this.activeKey === key &&
+      !this.snapshot.error
+    ) {
       return;
     }
 
     const isPlaylist = Boolean(params.listId);
+    const initialThumb = params.videoId
+      ? `https://i.ytimg.com/vi/${encodeURIComponent(params.videoId)}/hqdefault.jpg`
+      : null;
 
-    // Hot-cue on existing live player to avoid iframe recreation when possible
-    if (this.player && this.hostElement === container && this.snapshot.isReady) {
+    // Hot-cue on existing healthy live player to avoid iframe recreation when switching tracks
+    if (
+      this.player &&
+      this.hostElement === container &&
+      this.snapshot.isReady &&
+      !this.snapshot.error
+    ) {
       this.activeKey = key;
+      this.pendingPlay = false;
       this.stopPolling();
       this.update({
         isPlaying: false,
@@ -284,17 +347,21 @@ class YouTubeAdapter {
         videoId: params.videoId ?? '',
         videoTitle: '',
         videoAuthor: '',
+        thumbnailUrl: initialThumb,
         isPlaylist,
         playlistLength: isPlaylist ? 2 : 0,
         playlistIndex: 0,
         error: null,
       });
       try {
-        if (params.listId) {
+        if (params.listId && !params.videoId) {
+          this.player.cuePlaylist({ listType: 'playlist', list: params.listId, index: 0 });
+        } else if (params.listId && params.videoId) {
           this.player.cuePlaylist({ listType: 'playlist', list: params.listId, index: 0 });
         } else if (params.videoId) {
           this.player.cueVideoById({ videoId: params.videoId });
         }
+        setTimeout(() => this.syncMetadataFromPlayer(), 300);
         return;
       } catch {
         // Fall through to clean re-mount if cue fails
@@ -304,6 +371,7 @@ class YouTubeAdapter {
     this.destroy();
     this.hostElement = container;
     this.activeKey = key;
+    this.pendingPlay = false;
     this.update({
       isReady: false,
       isPlaying: false,
@@ -313,6 +381,7 @@ class YouTubeAdapter {
       videoId: params.videoId ?? '',
       videoTitle: '',
       videoAuthor: '',
+      thumbnailUrl: initialThumb,
       isPlaylist,
       playlistLength: isPlaylist ? 2 : 0,
       playlistIndex: 0,
@@ -331,21 +400,35 @@ class YouTubeAdapter {
 
       const playerVars: Record<string, string | number | undefined> = {
         rel: 0,
-        modestbranding: 1,
         enablejsapi: 1,
         playsinline: 1,
-        origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+        fs: 1,
       };
+      if (typeof window !== 'undefined' && window.location.origin.startsWith('http')) {
+        playerVars.origin = window.location.origin;
+      }
       if (params.listId) {
         playerVars.listType = 'playlist';
         playerVars.list = params.listId;
       }
 
-      this.player = new YT.Player(slot, {
-        host: 'https://www.youtube-nocookie.com',
+      // Use official standard `https://www.youtube.com` host for reliable IFrame API postMessage
+      // handshake and playlist playback (fixes youtube-nocookie Error 150/153 stalls).
+      const playerConfig: {
+        host: string;
+        width: string;
+        height: string;
+        videoId?: string;
+        playerVars: Record<string, string | number | undefined>;
+        events: {
+          onReady: () => void;
+          onStateChange: (ev: { data: number }) => void;
+          onError: (ev: { data: number }) => void;
+        };
+      } = {
+        host: 'https://www.youtube.com',
         width: '100%',
         height: '100%',
-        videoId: params.videoId,
         playerVars,
         events: {
           onReady: () => {
@@ -353,10 +436,14 @@ class YouTubeAdapter {
             this.update({ isReady: true, error: null });
             this.applyEffectiveVolume();
             this.syncMetadataFromPlayer();
+            if (this.pendingPlay) {
+              this.pendingPlay = false;
+              this.play();
+            }
           },
           onStateChange: (ev) => {
             const state = ev.data;
-            // YT.PlayerState: PLAYING=1, PAUSED=2, BUFFERING=3, ENDED=0
+            // YT.PlayerState: UNSTARTED=-1, ENDED=0, PLAYING=1, PAUSED=2, BUFFERING=3, CUED=5
             if (state === 1) {
               this.update({ isReady: true, isPlaying: true, isBuffering: false, error: null });
               this.applyEffectiveVolume();
@@ -368,9 +455,12 @@ class YouTubeAdapter {
               this.stopPolling();
               this.update({ isPlaying: false, isBuffering: false });
               this.syncMetadataFromPlayer();
+            } else if (state === 5 || state === -1) {
+              this.syncMetadataFromPlayer();
             }
           },
           onError: (ev) => {
+            this.pendingPlay = false;
             this.stopPolling();
             this.update({
               isPlaying: false,
@@ -379,7 +469,14 @@ class YouTubeAdapter {
             });
           },
         },
-      });
+      };
+
+      // Only pass videoId when explicitly present (avoids broken playlist-only URLs)
+      if (params.videoId) {
+        playerConfig.videoId = params.videoId;
+      }
+
+      this.player = new YT.Player(slot, playerConfig);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -390,7 +487,11 @@ class YouTubeAdapter {
   }
 
   play(): boolean {
-    if (!this.player || !this.snapshot.isReady) return false;
+    if (!this.player) return false;
+    if (!this.snapshot.isReady) {
+      this.pendingPlay = true;
+      return true;
+    }
     try {
       this.player.playVideo();
       return true;
@@ -400,6 +501,7 @@ class YouTubeAdapter {
   }
 
   pause(): void {
+    this.pendingPlay = false;
     if (!this.player || !this.snapshot.isReady) return;
     try {
       this.player.pauseVideo();
@@ -409,7 +511,13 @@ class YouTubeAdapter {
   }
 
   togglePlay(): boolean {
-    if (!this.player || !this.snapshot.isReady) return false;
+    if (!this.player || !this.snapshot.isReady) {
+      if (this.player && !this.snapshot.isReady) {
+        this.pendingPlay = true;
+        return true;
+      }
+      return false;
+    }
     if (this.snapshot.isPlaying) {
       this.pause();
       return true;
@@ -468,6 +576,7 @@ class YouTubeAdapter {
   }
 
   destroy(): void {
+    this.pendingPlay = false;
     this.stopPolling();
     if (this.player) {
       try {
@@ -491,6 +600,7 @@ class YouTubeAdapter {
       videoId: '',
       videoTitle: '',
       videoAuthor: '',
+      thumbnailUrl: null,
       isPlaylist: false,
       playlistLength: 0,
       playlistIndex: 0,

@@ -19,6 +19,8 @@ import {
   DEFAULT_DAILY_GOAL_MINUTES,
   DEFAULT_MAX_CYCLES,
   DEFAULT_SETTINGS,
+  DEFAULT_THEME,
+  generateCustomThemeId,
   resolveTheme,
 } from '@/domain/constants';
 import { parseDateKey, resolveTimezone, toDateKey } from '@/domain/dates';
@@ -46,6 +48,7 @@ import type {
   AppData,
   CompletionSoundId,
   CustomBackgroundMeta,
+  CustomThemeConfig,
   DumpNote,
   Exam,
   ExamNote,
@@ -132,8 +135,15 @@ export interface OverclockDataContextValue {
   addExamNote: (text: string) => void;
   deleteExamNote: (id: string) => void;
   // Settings, Theme & Audio
+  customThemes: CustomThemeConfig[];
   updateSettings: (patch: Partial<Settings>) => void;
   applyTheme: (themeKey: string) => void;
+  saveCustomTheme: (
+    input: Omit<CustomThemeConfig, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
+    applyImmediately?: boolean,
+  ) => CustomThemeConfig;
+  duplicateThemeAsCustom: (sourceKey: string) => CustomThemeConfig | null;
+  deleteCustomTheme: (id: string) => void;
   addCustomQuote: (text: string) => void;
   deleteCustomQuote: (index: number) => void;
   alarmPlaying: boolean;
@@ -272,6 +282,10 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     () => data.settings.customBackgrounds ?? [],
     [data.settings.customBackgrounds],
   );
+  const customThemes = useMemo(
+    () => data.settings.customThemes ?? [],
+    [data.settings.customThemes],
+  );
 
   useEffect(() => {
     if (!hydrated) return;
@@ -358,11 +372,11 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   // Sync centralized design-token CSS variables, animations, and glow attributes on document
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const themeDef = resolveTheme(data.settings.theme);
+    const themeDef = resolveTheme(data.settings.theme, customThemes);
     applyThemeTokensToDocument(themeDef);
     document.body.dataset.animations = data.settings.animations ? 'on' : 'off';
     document.body.dataset.glow = data.settings.glow ? 'on' : 'off';
-  }, [data.settings.theme, data.settings.animations, data.settings.glow]);
+  }, [data.settings.theme, customThemes, data.settings.animations, data.settings.glow]);
 
   // Resolve currently active background across built-in & custom sources
   const activeBackground = useMemo<ResolvedBackground>(() => {
@@ -840,8 +854,8 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyTheme = useCallback((themeKey: string) => {
-    const resolved = resolveTheme(themeKey);
     setData((prev) => {
+      const resolved = resolveTheme(themeKey, prev.settings.customThemes);
       const nextSettings: Settings = {
         ...prev.settings,
         theme: resolved.key,
@@ -851,6 +865,122 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       return { ...prev, settings: nextSettings };
     });
   }, []);
+
+  const saveCustomTheme = useCallback(
+    (
+      input: Omit<CustomThemeConfig, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
+      applyImmediately = true,
+    ): CustomThemeConfig => {
+      const nowIso = new Date().toISOString();
+      const existing = input.id
+        ? (dataRef.current.settings.customThemes ?? []).find((t) => t.id === input.id)
+        : undefined;
+      const saved: CustomThemeConfig = {
+        id: existing?.id ?? generateCustomThemeId(),
+        name: input.name.trim().slice(0, 48) || 'Mi Tema',
+        bg: input.bg,
+        bg2: input.bg2,
+        bg3: input.bg3,
+        accent: input.accent,
+        accent2: input.accent2,
+        text: input.text,
+        text2: input.text2,
+        border: input.border,
+        glowIntensity: Math.max(0, Math.min(100, Math.round(input.glowIntensity))),
+        panelOpacity: Math.max(65, Math.min(100, Math.round(input.panelOpacity))),
+        gradient: input.gradient?.trim() || undefined,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+
+      setData((prev) => {
+        const list = prev.settings.customThemes ?? [];
+        const exists = list.some((t) => t.id === saved.id);
+        const nextCustomThemes = exists
+          ? list.map((t) => (t.id === saved.id ? saved : t))
+          : [...list, saved];
+        const nextSettings: Settings = {
+          ...prev.settings,
+          customThemes: nextCustomThemes,
+          ...(applyImmediately ? { theme: saved.id, mode: saved.id } : {}),
+        };
+        getBrowserRepository().saveSettings(nextSettings);
+        return { ...prev, settings: nextSettings };
+      });
+
+      showToast(existing ? `Tema actualizado: ${saved.name}` : `Tema creado: ${saved.name}`);
+      return saved;
+    },
+    [showToast],
+  );
+
+  const duplicateThemeAsCustom = useCallback(
+    (sourceKey: string): CustomThemeConfig | null => {
+      const existingCustom = (dataRef.current.settings.customThemes ?? []).find(
+        (t) => t.id === sourceKey,
+      );
+      if (existingCustom) {
+        return saveCustomTheme(
+          {
+            name: `${existingCustom.name} (Copia)`.slice(0, 48),
+            bg: existingCustom.bg,
+            bg2: existingCustom.bg2,
+            bg3: existingCustom.bg3,
+            accent: existingCustom.accent,
+            accent2: existingCustom.accent2,
+            text: existingCustom.text,
+            text2: existingCustom.text2,
+            border: existingCustom.border,
+            glowIntensity: existingCustom.glowIntensity,
+            panelOpacity: existingCustom.panelOpacity,
+            gradient: existingCustom.gradient,
+          },
+          false,
+        );
+      }
+
+      const builtIn = resolveTheme(sourceKey);
+      const t = builtIn.tokens;
+      return saveCustomTheme(
+        {
+          name: `${builtIn.name} Custom`.slice(0, 48),
+          bg: t.bg.startsWith('#') ? t.bg : '#090b0f',
+          bg2: t.bg2.startsWith('#') ? t.bg2 : '#101319',
+          bg3: t.bg3.startsWith('#') ? t.bg3 : '#161a22',
+          accent: builtIn.accent,
+          accent2: builtIn.accent2,
+          text: t.text.startsWith('#') ? t.text : '#edf2f7',
+          text2: t.text2.startsWith('#') ? t.text2 : '#9aa5b4',
+          border: builtIn.scheme === 'light' ? '#cbd5e1' : '#334155',
+          glowIntensity: 45,
+          panelOpacity: 94,
+          gradient: builtIn.livery,
+        },
+        false,
+      );
+    },
+    [saveCustomTheme],
+  );
+
+  const deleteCustomTheme = useCallback(
+    (id: string) => {
+      setData((prev) => {
+        const nextCustomThemes = (prev.settings.customThemes ?? []).filter((t) => t.id !== id);
+        const wasActive = prev.settings.theme === id;
+        const nextThemeKey = wasActive ? DEFAULT_THEME : prev.settings.theme;
+        const nextSettings: Settings = {
+          ...prev.settings,
+          customThemes: nextCustomThemes,
+          theme: nextThemeKey,
+          mode: nextThemeKey,
+        };
+        getBrowserRepository().saveSettings(nextSettings);
+        return { ...prev, settings: nextSettings };
+      });
+      showToast('Tema personalizado eliminado.');
+    },
+    [showToast],
+  );
 
   const addCustomQuote = useCallback(
     (rawText: string) => {
@@ -1245,8 +1375,12 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       deleteExam,
       addExamNote,
       deleteExamNote,
+      customThemes,
       updateSettings,
       applyTheme,
+      saveCustomTheme,
+      duplicateThemeAsCustom,
+      deleteCustomTheme,
       addCustomQuote,
       deleteCustomQuote,
       alarmPlaying,
@@ -1293,8 +1427,12 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       deleteExam,
       addExamNote,
       deleteExamNote,
+      customThemes,
       updateSettings,
       applyTheme,
+      saveCustomTheme,
+      duplicateThemeAsCustom,
+      deleteCustomTheme,
       addCustomQuote,
       deleteCustomQuote,
       alarmPlaying,

@@ -50,7 +50,10 @@ export default function HomePage() {
   const [editingGoal, setEditingGoal] = useState(false);
   const [customGoalInput, setCustomGoalInput] = useState('');
 
-  const theme = useMemo(() => resolveTheme(data.settings.theme), [data.settings.theme]);
+  const theme = useMemo(
+    () => resolveTheme(data.settings.theme, data.settings.customThemes),
+    [data.settings.theme, data.settings.customThemes],
+  );
 
   const dateSubtitle = useMemo(() => {
     if (!hydrated) return 'CARGANDO TELEMETRÍA DIARIA...';

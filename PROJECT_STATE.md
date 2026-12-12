@@ -1,16 +1,16 @@
 # OVERCLOCK — Project State
 
 **Last updated:** 2026-12-12
-**Current phase:** Complete — 6 Timer Designs, Subject-Scoped Exams, Upgraded Music System & Spotify OAuth PKCE Sync Verified
+**Current phase:** Complete — Expanded Backgrounds, Motorsport Themes, Custom Theme Creator & YouTube Integration Fix Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) includes the F1 Telemetry Cockpit UI, **6 selectable Pomodoro Timer Designs** (default: `#2 Telemetry Ring` with enhanced ring stroke), **Subject-Scoped Assessments** (exams managed exclusively inside each subject with relational integrity and legacy orphan recovery), and the **Upgraded OVERCLOCK Music System** (Local/Ambient + IndexedDB uploads + YouTube IFrame API with dynamic thumbnails + Official Persistent Spotify Embed + Server-side Spotify OAuth 2.0 PKCE `SYNC WITH SPOTIFY` with playlists, saved tracks, live Connect playback & remote volume control).
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) includes 33 curated backgrounds across 6 categories, 21 built-in F1/Motorsport/Studio themes (with Academia Oscura cleanly removed and new Carbon Racing, Night Circuit, Pit Wall & refined Porsche Motorsport themes), a live-preview Custom Theme Creator, 6 selectable Pomodoro Timer Designs, Subject-Scoped Exams, and a fixed YouTube / YouTube Music + Spotify OAuth PKCE music system.
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (18 test files, 83/83 tests passing)
-- **Production Build (`npm run build`):** PASS (17/17 routes built — 11 static pages + 6 dynamic `/api/spotify/*` Route Handlers)
+- **Unit & Integration Tests (`npm run test`):** PASS (19 test files, 86/86 tests passing)
+- **Production Build (`npm run build`):** PASS (18/18 routes built — 11 static pages + 7 dynamic API Route Handlers)
 - **Live Server Route Smoke Check:** PASS (all 9 pages returning HTTP 200)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
 

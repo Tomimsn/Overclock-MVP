@@ -379,6 +379,29 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [hydrated, spotifyAccount.connected, prefs.activeSource]);
 
+  // Enrich active YouTube item with official public oEmbed metadata (title, channel, thumbnail)
+  useEffect(() => {
+    if (!hydrated || !prefs.activeYouTube?.embeddable || typeof fetch !== 'function') return;
+    const url = prefs.activeYouTube.originalUrl;
+    let cancelled = false;
+    void fetch(`/api/youtube/oembed?url=${encodeURIComponent(url)}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; title?: string; author?: string; thumbnailUrl?: string | null } | null) => {
+        if (cancelled || !data?.ok) return;
+        youtubeAdapter.applyExternalMetadata({
+          title: data.title,
+          author: data.author,
+          thumbnailUrl: data.thumbnailUrl ?? null,
+        });
+      })
+      .catch(() => {
+        // Ignore offline/oEmbed errors; YouTube IFrame API will populate metadata directly
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, prefs.activeYouTube?.id, prefs.activeYouTube?.embeddable, prefs.activeYouTube?.originalUrl]);
+
   // Enforce single active source if Spotify Connect starts playing externally
   useEffect(() => {
     if (spotifyConnect.active && spotifyConnect.isPlaying && prefsRef.current.activeSource === 'spotify') {
@@ -1184,9 +1207,11 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       const isEmbed = Boolean(active?.embeddable && (ids.videoId || ids.listId));
       const isPlaylist = Boolean(ids.listId || youtubeSnap.isPlaylist);
       const liveVideoId = youtubeSnap.videoId || ids.videoId || '';
-      const artworkUrl = liveVideoId
-        ? `https://i.ytimg.com/vi/${encodeURIComponent(liveVideoId)}/hqdefault.jpg`
-        : null;
+      const artworkUrl =
+        youtubeSnap.thumbnailUrl ||
+        (liveVideoId
+          ? `https://i.ytimg.com/vi/${encodeURIComponent(liveVideoId)}/hqdefault.jpg`
+          : null);
       const statusLabel = youtubeSnap.error
         ? 'error'
         : youtubeSnap.isBuffering

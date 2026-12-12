@@ -91,6 +91,28 @@ export type CompletionSoundId =
   | 'radar-klaxon'
   | 'chrono-bell';
 
+export interface CustomThemeConfig {
+  /** Stable identifier (`custom_theme_<timestamp>_<rand>`). */
+  id: string;
+  name: string;
+  bg: string;
+  bg2: string;
+  bg3: string;
+  accent: string;
+  accent2: string;
+  text: string;
+  text2: string;
+  border: string;
+  /** 0..100 accent glow intensity (maps to alpha 0..0.32). */
+  glowIntensity: number;
+  /** 65..100 panel opacity percentage. */
+  panelOpacity: number;
+  /** Optional custom CSS gradient for the top livery stripe. */
+  gradient?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CustomBackgroundMeta {
   /** Unique id (`custom_bg_<timestamp>_<rand>`). */
   id: string;
@@ -138,6 +160,8 @@ export interface Settings {
   customQuotes: string[];
   /** Custom background gallery metadata (uploaded blobs live in IndexedDB). */
   customBackgrounds?: CustomBackgroundMeta[];
+  /** User-created custom themes persisted locally (strictly separate from built-in themes). */
+  customThemes?: CustomThemeConfig[];
   lastSubject?: string;
   /** IANA zone or 'auto'. */
   examTimezone?: string;

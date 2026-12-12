@@ -13,19 +13,34 @@ import {
 } from 'lucide-react';
 import { Panel, Tag } from '@/components/ui/Primitives';
 import {
+  BACKGROUND_CATEGORIES,
   BACKGROUNDS,
+  type BackgroundCategory,
   DEFAULT_BACKGROUND_ID,
   DEFAULT_CUSTOM_FALLBACK_GRADIENT,
 } from '@/domain/constants';
 import { useOverclockData } from '@/state/OverclockContext';
 
+type BgFilterTab = 'all' | 'custom' | BackgroundCategory;
+
 interface GalleryItem {
   id: string;
   label: string;
+  cat: BackgroundCategory | 'custom';
   url: string;
+  thumbUrl: string;
   fallbackGradient: string;
   isCustom: boolean;
   source: 'builtin' | 'upload' | 'url';
+}
+
+/** Uses lighter responsive Unsplash width for gallery thumbnails so browsing 30+ images stays fast. */
+function toThumbUrl(url: string): string {
+  if (!url) return '';
+  if (url.includes('images.unsplash.com') && url.includes('w=1920')) {
+    return url.replace('w=1920', 'w=480').replace('q=80', 'q=65');
+  }
+  return url;
 }
 
 function BgThumbnail({
@@ -39,7 +54,7 @@ function BgThumbnail({
 
   if (item.id === 'none') {
     return (
-      <div className="w-full h-11 rounded-[1px] bg-[var(--bg4)] mb-1.5 flex items-center justify-center font-mono-oc text-[9px] text-[var(--text3)] border border-[var(--border)]">
+      <div className="w-full h-14 rounded-[4px] bg-[var(--bg4)] mb-1.5 flex items-center justify-center font-mono-oc text-[9px] text-[var(--text3)] border border-[var(--border)]">
         NINGUNO
       </div>
     );
@@ -47,16 +62,17 @@ function BgThumbnail({
 
   return (
     <div
-      className="relative w-full h-11 rounded-[1px] overflow-hidden mb-1.5 border border-[var(--border)]"
+      className="relative w-full h-14 rounded-[4px] overflow-hidden mb-1.5 border border-[var(--border)]"
       style={{ background: item.fallbackGradient }}
     >
-      {item.url && !failed && (
+      {item.thumbUrl && !failed && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={item.url}
+          src={item.thumbUrl}
           alt={item.label}
           referrerPolicy="no-referrer"
           loading="lazy"
+          decoding="async"
           onError={() => {
             setFailed(true);
             onBroken?.(item.id);
@@ -97,6 +113,7 @@ export function BackgroundManager() {
   } = useOverclockData();
 
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<BgFilterTab>('all');
   const [previewImgStatus, setPreviewImgStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>(
     'idle',
   );
@@ -109,19 +126,26 @@ export function BackgroundManager() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const gallery = useMemo<GalleryItem[]>(() => {
-    const customItems: GalleryItem[] = customBackgrounds.map((cb) => ({
-      id: cb.id,
-      label: cb.label,
-      url: cb.source === 'upload' ? (resolvedBgUrls[cb.id] ?? '') : (cb.url ?? ''),
-      fallbackGradient: DEFAULT_CUSTOM_FALLBACK_GRADIENT,
-      isCustom: true,
-      source: cb.source,
-    }));
+    const customItems: GalleryItem[] = customBackgrounds.map((cb) => {
+      const resolved = cb.source === 'upload' ? (resolvedBgUrls[cb.id] ?? '') : (cb.url ?? '');
+      return {
+        id: cb.id,
+        label: cb.label,
+        cat: 'custom',
+        url: resolved,
+        thumbUrl: resolved,
+        fallbackGradient: DEFAULT_CUSTOM_FALLBACK_GRADIENT,
+        isCustom: true,
+        source: cb.source,
+      };
+    });
 
     const builtinItems: GalleryItem[] = BACKGROUNDS.map((b) => ({
       id: b.id,
       label: b.label,
+      cat: b.cat,
       url: b.url,
+      thumbUrl: toThumbUrl(b.url),
       fallbackGradient: b.fallbackGradient,
       isCustom: false,
       source: 'builtin',
@@ -129,6 +153,12 @@ export function BackgroundManager() {
 
     return [...customItems, ...builtinItems];
   }, [customBackgrounds, resolvedBgUrls]);
+
+  const visibleGallery = useMemo(() => {
+    if (categoryFilter === 'all') return gallery;
+    if (categoryFilter === 'custom') return gallery.filter((g) => g.isCustom);
+    return gallery.filter((g) => g.cat === categoryFilter);
+  }, [gallery, categoryFilter]);
 
   const activeId = data.settings.selectedBg || DEFAULT_BACKGROUND_ID;
   const effectivePreviewId = previewId ?? activeId;
@@ -365,12 +395,69 @@ export function BackgroundManager() {
         )}
       </div>
 
+      {/* Category Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 mb-3" role="tablist" aria-label="Categorías de fondos">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={categoryFilter === 'all'}
+          data-testid="bg-cat-all"
+          onClick={() => setCategoryFilter('all')}
+          className={`px-2.5 py-1 rounded-full border font-hud text-[10px] font-bold tracking-[1.2px] uppercase cursor-pointer transition-colors ${
+            categoryFilter === 'all'
+              ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
+              : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
+          }`}
+        >
+          TODOS ({gallery.length})
+        </button>
+
+        {customBackgrounds.length > 0 && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={categoryFilter === 'custom'}
+            data-testid="bg-cat-custom"
+            onClick={() => setCategoryFilter('custom')}
+            className={`px-2.5 py-1 rounded-full border font-hud text-[10px] font-bold tracking-[1.2px] uppercase cursor-pointer transition-colors ${
+              categoryFilter === 'custom'
+                ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
+                : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
+            }`}
+          >
+            MIS FONDOS ({customBackgrounds.length})
+          </button>
+        )}
+
+        {BACKGROUND_CATEGORIES.map((cat) => {
+          const count = gallery.filter((g) => g.cat === cat.id).length;
+          const active = categoryFilter === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`bg-cat-${cat.id}`}
+              onClick={() => setCategoryFilter(cat.id)}
+              className={`px-2.5 py-1 rounded-full border font-hud text-[10px] font-bold tracking-[1.2px] uppercase cursor-pointer transition-colors ${
+                active
+                  ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
+                  : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
+              }`}
+            >
+              {cat.label} ({count})
+            </button>
+          );
+        })}
+      </div>
+
       {/* Gallery Grid */}
       <div className="oc-label mb-2">
-        GALERÍA ({gallery.length} DISPONIBLES — CLIC PARA VISTA PREVIA)
+        GALERÍA ({visibleGallery.length} MOSTRADOS — CLIC PARA VISTA PREVIA)
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {gallery.map((item) => {
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[380px] overflow-y-auto pr-1">
+        {visibleGallery.map((item) => {
           const isActive = item.id === activeId;
           const isPreviewing = item.id === previewItem?.id;
 

@@ -9,7 +9,9 @@
  *   mode aliases (`deepfocus`, `survival`, `recovery`, `standard`).
  */
 
-export type ThemeCategory = 'f1' | 'motorsport' | 'studio';
+import type { CustomThemeConfig } from './types';
+
+export type ThemeCategory = 'f1' | 'motorsport' | 'studio' | 'custom';
 
 export interface ThemeTokens {
   bg: string;
@@ -303,21 +305,26 @@ export const THEMES: ThemeDef[] = [
     accentContrast: '#08101e',
   }),
 
-  // ── MOTORSPORT HERITAGE (2 new racing-inspired themes) ──
+  // ── MOTORSPORT HERITAGE & TECHNICAL RACING (5 distinctive motorsport themes) ──
   makeDarkTheme({
     key: 'porsche',
-    name: 'Porsche Weissach',
-    team: 'GT MOTORSPORT',
+    name: 'Porsche Motorsport',
+    team: 'WEISSACH GT RACING',
     category: 'motorsport',
-    accent: '#d9f900',
-    accent2: '#e4e4e7',
-    livery: 'linear-gradient(90deg, #a3e635, #d9f900, #e4e4e7)',
-    rgb: [217, 249, 0],
-    bg: '#0b0b0c',
-    bg2: '#141416',
-    bg3: '#1c1c20',
-    bg4: '#27272c',
-    accentContrast: '#0b0b0c',
+    accent: '#e11d48',
+    accent2: '#f4f4f5',
+    livery: 'linear-gradient(90deg, #f4f4f5, #a1a1aa, #e11d48)',
+    rgb: [225, 29, 72],
+    bg: '#0a0a0c',
+    bg2: '#131317',
+    bg3: '#1b1c21',
+    bg4: '#26272e',
+    border: 'rgba(244, 244, 245, 0.08)',
+    border2: 'rgba(244, 244, 245, 0.17)',
+    text: '#f8fafc',
+    text2: '#a1a1aa',
+    text3: '#71717a',
+    accentContrast: '#ffffff',
   }),
   makeDarkTheme({
     key: 'gulf',
@@ -333,6 +340,66 @@ export const THEMES: ThemeDef[] = [
     bg3: '#19212d',
     bg4: '#222d3d',
     accentContrast: '#071219',
+  }),
+  makeDarkTheme({
+    key: 'carbon-racing',
+    name: 'Carbon Racing',
+    team: 'CARBON MONOCOQUE',
+    category: 'motorsport',
+    accent: '#38bdf8',
+    accent2: '#f59e0b',
+    livery: 'linear-gradient(90deg, #52525b, #38bdf8, #f59e0b)',
+    rgb: [56, 189, 248],
+    bg: '#07080a',
+    bg2: '#0f1014',
+    bg3: '#16181e',
+    bg4: '#20232b',
+    border: 'rgba(148, 163, 184, 0.1)',
+    border2: 'rgba(148, 163, 184, 0.2)',
+    text: '#f1f5f9',
+    text2: '#94a3b8',
+    text3: '#64748b',
+    accentContrast: '#061018',
+  }),
+  makeDarkTheme({
+    key: 'night-circuit',
+    name: 'Night Circuit',
+    team: 'MARINA BAY FLOODLIGHTS',
+    category: 'motorsport',
+    accent: '#00f5d4',
+    accent2: '#ff2a6d',
+    livery: 'linear-gradient(90deg, #00f5d4, #0ea5e9, #ff2a6d)',
+    rgb: [0, 245, 212],
+    bg: '#060812',
+    bg2: '#0d1124',
+    bg3: '#141a33',
+    bg4: '#1d2547',
+    border: 'rgba(0, 245, 212, 0.12)',
+    border2: 'rgba(0, 245, 212, 0.24)',
+    text: '#edf7ff',
+    text2: '#94a9c9',
+    text3: '#607394',
+    accentContrast: '#041214',
+  }),
+  makeDarkTheme({
+    key: 'pit-wall',
+    name: 'Pit Wall',
+    team: 'RACE CONTROL TELEMETRY',
+    category: 'motorsport',
+    accent: '#22c55e',
+    accent2: '#f59e0b',
+    livery: 'linear-gradient(90deg, #16a34a, #22c55e, #f59e0b)',
+    rgb: [34, 197, 94],
+    bg: '#070c0f',
+    bg2: '#0e161c',
+    bg3: '#142029',
+    bg4: '#1d2d39',
+    border: 'rgba(34, 197, 94, 0.12)',
+    border2: 'rgba(148, 163, 184, 0.2)',
+    text: '#e6f4ee',
+    text2: '#8ca89c',
+    text3: '#5a756b',
+    accentContrast: '#04140a',
   }),
 
   // ── STUDIO & ATMOSPHERIC (6 non-F1 themes including Clean Light) ──
@@ -475,12 +542,137 @@ const LEGACY_MODE_TO_THEME: Record<string, string> = {
   survival: 'ferrari',
   recovery: 'mercedes',
   standard: 'mclaren',
+  // Explicitly map removed Academia Oscura aliases safely to DEFAULT_THEME
+  academia: DEFAULT_THEME,
+  'academia-oscura': DEFAULT_THEME,
+  'dark-academia': DEFAULT_THEME,
 };
 
-export function resolveTheme(key: string | undefined | null): ThemeDef {
+function hexToRgbTuple(hex: string, fallback: [number, number, number] = [0, 210, 190]): [number, number, number] {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
+  if (!m) return fallback;
+  const n = Number.parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function relativeLuminance([r, g, b]: [number, number, number]): number {
+  const toLin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+function hexWithAlpha(hex: string, alpha: number): string {
+  const [r, g, b] = hexToRgbTuple(hex, [16, 19, 25]);
+  const a = Math.max(0.05, Math.min(1, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${a.toFixed(2)})`;
+}
+
+function shiftHexBrightness(hex: string, delta: number): string {
+  const [r, g, b] = hexToRgbTuple(hex, [22, 26, 34]);
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  const hexByte = (v: number) => clamp(v).toString(16).padStart(2, '0');
+  return `#${hexByte(r + delta)}${hexByte(g + delta)}${hexByte(b + delta)}`;
+}
+
+/** Converts a user-created CustomThemeConfig into a complete ThemeDef with guaranteed contrast. */
+export function customThemeToThemeDef(custom: CustomThemeConfig): ThemeDef {
+  const bgRgb = hexToRgbTuple(custom.bg, [9, 11, 15]);
+  const isLight = relativeLuminance(bgRgb) > 0.45;
+  const accentRgb = hexToRgbTuple(custom.accent, [0, 210, 190]);
+  const accentContrast = relativeLuminance(accentRgb) > 0.42 ? '#090b0f' : '#ffffff';
+  const glowAlpha = Math.max(0, Math.min(100, custom.glowIntensity ?? 45)) * 0.0032;
+  const panelAlpha = Math.max(65, Math.min(100, custom.panelOpacity ?? 94)) / 100;
+  const borderRgb = hexToRgbTuple(custom.border, isLight ? [15, 23, 42] : [255, 255, 255]);
+  const text2Rgb = hexToRgbTuple(custom.text2, [154, 165, 180]);
+
+  const bg2Resolved = panelAlpha < 0.99 ? hexWithAlpha(custom.bg2, panelAlpha) : custom.bg2;
+  const bg4 = shiftHexBrightness(custom.bg3, isLight ? -14 : 12);
+  const livery =
+    custom.gradient?.trim() ||
+    `linear-gradient(90deg, ${custom.accent}, ${custom.accent2})`;
+
+  return {
+    key: custom.id,
+    name: custom.name,
+    team: 'TEMA PERSONALIZADO',
+    category: 'custom',
+    scheme: isLight ? 'light' : 'dark',
+    accent: custom.accent,
+    accent2: custom.accent2,
+    livery,
+    rgb: accentRgb,
+    tokens: {
+      ...(isLight
+        ? {
+            surface: 'rgba(15, 23, 42, 0.03)',
+            surface2: 'rgba(15, 23, 42, 0.06)',
+            green: '#059669',
+            greenGlow: 'rgba(5, 150, 105, 0.12)',
+            amber: '#d97706',
+            amberGlow: 'rgba(217, 119, 6, 0.12)',
+            red: '#dc2626',
+            redGlow: 'rgba(220, 38, 38, 0.12)',
+            cyan: '#0284c7',
+            cyanGlow: 'rgba(2, 132, 199, 0.12)',
+            purple: '#7c3aed',
+            purpleGlow: 'rgba(124, 58, 237, 0.12)',
+            gridLine: 'rgba(15, 23, 42, 0.045)',
+            bgScrim:
+              'radial-gradient(ellipse 95% 95% at 50% 45%, rgba(243, 245, 249, 0.72) 0%, rgba(243, 245, 249, 0.9) 100%)',
+            shadowCard: '0 4px 16px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.05)',
+            shadowHover: '0 10px 26px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.06)',
+            chartGrid: 'rgba(15, 23, 42, 0.08)',
+            chartTick: custom.text2,
+            tooltipBg: 'rgba(255, 255, 255, 0.98)',
+            tooltipBorder: `rgba(${borderRgb[0]}, ${borderRgb[1]}, ${borderRgb[2]}, 0.35)`,
+            tooltipTitle: custom.text,
+            tooltipBody: custom.text2,
+          }
+        : {
+            ...DARK_BASE,
+            chartTick: custom.text2,
+            tooltipBg: hexWithAlpha(custom.bg2, 0.96),
+            tooltipBorder: `rgba(${borderRgb[0]}, ${borderRgb[1]}, ${borderRgb[2]}, 0.45)`,
+            tooltipTitle: custom.text,
+            tooltipBody: custom.text2,
+          }),
+      bg: custom.bg,
+      bg2: bg2Resolved,
+      bg3: custom.bg3,
+      bg4,
+      border: `rgba(${borderRgb[0]}, ${borderRgb[1]}, ${borderRgb[2]}, 0.28)`,
+      border2: `rgba(${borderRgb[0]}, ${borderRgb[1]}, ${borderRgb[2]}, 0.52)`,
+      text: custom.text,
+      text2: custom.text2,
+      text3: `rgba(${text2Rgb[0]}, ${text2Rgb[1]}, ${text2Rgb[2]}, 0.72)`,
+      accent: custom.accent,
+      accent2: custom.accent2,
+      accentContrast,
+      accentGlow: `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${glowAlpha.toFixed(3)})`,
+    },
+  };
+}
+
+export function generateCustomThemeId(): string {
+  return `custom_theme_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function resolveTheme(
+  key: string | undefined | null,
+  customThemes?: CustomThemeConfig[],
+): ThemeDef {
+  // Built-in themes always resolve first (cannot be overwritten by custom themes)
   const direct = THEMES.find((t) => t.key === key);
   if (direct) return direct;
-  const mapped = key ? LEGACY_MODE_TO_THEME[key] : undefined;
+
+  if (key && Array.isArray(customThemes)) {
+    const customMatch = customThemes.find((c) => c.id === key);
+    if (customMatch) return customThemeToThemeDef(customMatch);
+  }
+
+  const mapped = key ? LEGACY_MODE_TO_THEME[key.toLowerCase()] : undefined;
   return THEMES.find((t) => t.key === mapped) ?? THEMES[0];
 }
 
@@ -530,8 +722,10 @@ export function applyThemeTokensToDocument(theme: ThemeDef): void {
 
   document.body.dataset.theme = theme.key;
   document.body.dataset.themeScheme = theme.scheme;
-  for (const item of THEMES) {
-    document.body.classList.remove(`theme-${item.key}`);
+  for (const cls of Array.from(document.body.classList)) {
+    if (cls.startsWith('theme-')) {
+      document.body.classList.remove(cls);
+    }
   }
   document.body.classList.add(`theme-${theme.key}`);
 }
