@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { Flame } from 'lucide-react';
 import {
   DailyTrendLineChart,
   SessionsBySubjectChart,
@@ -41,9 +42,9 @@ export default function TelemetryPage() {
         accent="TELEMETRÍA"
         subtitle="MONITOREO DE RENDIMIENTO EN TIEMPO REAL"
         right={
-          <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--bg2)]">
             <span className="oc-dot-live" />
-            <span className="font-mono-oc text-[11px] text-[var(--green)]">
+            <span className="font-mono-oc text-[10px] font-semibold text-[var(--green)]">
               SISTEMAS EN LÍNEA
             </span>
           </div>
@@ -51,16 +52,43 @@ export default function TelemetryPage() {
       />
 
       {/* 6 Core Telemetry Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-5">
         <StatCard
           value={formatDuration(telemetry.totalMinutes)}
           label="TIEMPO TOTAL"
           sub="Minutos acumulados de estudio"
+          visual={
+            <svg width="52" height="28" viewBox="0 0 52 28" fill="none" aria-hidden="true" className="opacity-85">
+              <path
+                d="M2 24L13 17L23 20L34 10L50 4"
+                stroke="var(--accent)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="50" cy="4" r="2.5" fill="var(--accent)" />
+            </svg>
+          }
         />
         <StatCard
           value={telemetry.totalSessions}
           label="SESIONES COMPLETADAS"
           sub={`${telemetry.completedCycles} ciclos pomodoro completos`}
+          visual={
+            <div className="flex items-end gap-1 h-7" aria-hidden="true">
+              {[42, 74, 52, 92, 68].map((h, i) => (
+                <span
+                  key={i}
+                  className="w-1.5 rounded-t-[2px]"
+                  style={{
+                    height: `${h}%`,
+                    backgroundColor: i === 3 ? 'var(--accent)' : 'var(--accent2)',
+                    opacity: i === 3 ? 0.95 : 0.6,
+                  }}
+                />
+              ))}
+            </div>
+          }
         />
         <StatCard
           value={`${telemetry.avgSessionMinutes}m`}
@@ -71,6 +99,14 @@ export default function TelemetryPage() {
           value={`${telemetry.streaks.currentStreak}d`}
           label="RACHA ACTUAL"
           sub={`Récord: ${telemetry.streaks.longestStreak} días`}
+          visual={
+            <span
+              className="w-9 h-9 rounded-full border border-[var(--border2)] bg-[var(--amber-glow)] flex items-center justify-center text-[var(--amber)]"
+              aria-hidden="true"
+            >
+              <Flame size={17} />
+            </span>
+          }
         />
         <StatCard
           value={formatDuration(telemetry.weekly.totalMinutes)}
@@ -85,7 +121,7 @@ export default function TelemetryPage() {
       </div>
 
       {/* Charts Row 1 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 mb-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-5">
         <Panel title="HORAS DE ENFOQUE SEMANALES">
           <WeeklyFocusBarChart
             days={telemetry.weekly.days}
@@ -99,7 +135,7 @@ export default function TelemetryPage() {
         <Panel title="DISTRIBUCIÓN POR MATERIA">
           <SubjectDistributionChart
             slices={telemetry.subjectDistribution}
-            variant="pie"
+            variant="doughnut"
             height={200}
             animations={data.settings.animations}
             themeTokens={theme.tokens}
@@ -112,7 +148,7 @@ export default function TelemetryPage() {
         <div className="overflow-x-auto pb-1">
           <div className="min-w-[700px]">
             <div
-              className="grid gap-[2px]"
+              className="grid gap-[3px]"
               style={{ gridTemplateColumns: 'repeat(52, minmax(0, 1fr))' }}
             >
               {heatmapCells.map((cell) => {
@@ -121,7 +157,7 @@ export default function TelemetryPage() {
                 return (
                   <div
                     key={cell.dateKey}
-                    className="w-full aspect-square border border-[var(--border)] hover:border-[var(--accent)] transition-transform hover:scale-125 cursor-default"
+                    className="w-full aspect-square rounded-[3px] border border-[var(--border)] hover:border-[var(--accent)] transition-transform hover:scale-125 cursor-default"
                     style={{
                       backgroundColor:
                         cell.minutes > 0

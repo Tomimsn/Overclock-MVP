@@ -34,7 +34,13 @@ export const Sidebar = React.memo(function Sidebar() {
   return (
     <nav className="oc-sidebar" aria-label="Navegación principal">
       <div className="oc-sidebar-logo">
-        <span className="oc-logo-text">OC</span>
+        <span className="inline-flex items-center gap-1" aria-hidden="true">
+          <span className="inline-flex gap-[2px] -skew-x-[16deg]">
+            <span className="w-[3px] h-[16px] rounded-[1px] bg-[var(--accent)]" />
+            <span className="w-[3px] h-[16px] rounded-[1px] bg-[var(--accent2)] opacity-90" />
+          </span>
+        </span>
+        <span className="oc-logo-text sr-only">OC</span>
       </div>
 
       <div className="oc-nav-track flex flex-col items-center w-full py-2.5">

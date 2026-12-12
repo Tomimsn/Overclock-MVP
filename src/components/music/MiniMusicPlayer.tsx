@@ -95,7 +95,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
     <aside
       aria-label="Reproductor de música compacto"
       data-testid="mini-music-player"
-      className="fixed bottom-[66px] md:bottom-4 left-2.5 right-2.5 md:left-auto md:right-5 md:w-[392px] z-[90] rounded-[4px] border border-[var(--border2)] bg-[var(--bg2)]/95 backdrop-blur-md shadow-2xl overflow-hidden"
+      className="fixed bottom-[66px] md:bottom-4 left-2.5 right-2.5 md:left-auto md:right-5 md:w-[396px] z-[90] rounded-[12px] border border-[var(--border2)] bg-[var(--bg2)]/95 backdrop-blur-xl shadow-2xl overflow-hidden"
     >
       {/* Interactive or read-only Progress Bar */}
       <div className="h-[3px] w-full bg-[var(--bg4)] relative">
@@ -113,7 +113,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
         <Link
           href="/music"
           aria-label="Abrir sección de Música"
-          className="relative w-9 h-9 rounded-[3px] shrink-0 border border-[var(--border2)] flex items-center justify-center overflow-hidden"
+          className="relative w-10 h-10 rounded-[8px] shrink-0 border border-[var(--border2)] flex items-center justify-center overflow-hidden"
           style={{
             background: isAmbient
               ? currentTrack.artworkGradient
@@ -131,7 +131,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span
-              className="font-mono-oc text-[8px] font-bold tracking-[1.5px] uppercase px-1 py-0.2 rounded-[2px] bg-[var(--bg4)] text-[var(--accent)]"
+              className="font-mono-oc text-[8px] font-bold tracking-[1.5px] uppercase px-1.5 py-0.5 rounded-full bg-[var(--bg4)] text-[var(--accent)]"
               data-testid="mini-player-provider"
             >
               {sourceLabel}
@@ -171,7 +171,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
                 : (capabilities.prevNextReason ?? 'No disponible en este proveedor')
             }
             data-testid="mini-player-prev"
-            className={`hidden sm:flex w-7 h-7 rounded-[3px] items-center justify-center transition-colors ${
+            className={`hidden sm:flex w-7 h-7 rounded-full items-center justify-center transition-colors ${
               capabilities.canPrevNext
                 ? 'text-[var(--text2)] hover:text-[var(--text)] hover:bg-[var(--surface2)] cursor-pointer'
                 : 'text-[var(--text3)] opacity-30 cursor-not-allowed'
@@ -221,7 +221,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
                 : (capabilities.prevNextReason ?? 'No disponible en este proveedor')
             }
             data-testid="mini-player-next"
-            className={`hidden sm:flex w-7 h-7 rounded-[3px] items-center justify-center transition-colors ${
+            className={`hidden sm:flex w-7 h-7 rounded-full items-center justify-center transition-colors ${
               capabilities.canPrevNext
                 ? 'text-[var(--text2)] hover:text-[var(--text)] hover:bg-[var(--surface2)] cursor-pointer'
                 : 'text-[var(--text3)] opacity-30 cursor-not-allowed'
@@ -234,7 +234,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
             href="/music"
             aria-label="Abrir sección de Música"
             title="Abrir OVERCLOCK Music"
-            className="w-7 h-7 rounded-[3px] flex items-center justify-center text-[var(--text2)] hover:text-[var(--accent)] hover:bg-[var(--surface2)] transition-colors"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text2)] hover:text-[var(--accent)] hover:bg-[var(--surface2)] transition-colors"
           >
             <Music size={14} />
           </Link>
@@ -244,7 +244,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
             onClick={() => setCollapsed(true)}
             aria-label="Minimizar reproductor"
             title="Minimizar"
-            className="w-7 h-7 rounded-[3px] flex items-center justify-center text-[var(--text3)] hover:text-[var(--text)] hover:bg-[var(--surface2)] cursor-pointer transition-colors"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text3)] hover:text-[var(--text)] hover:bg-[var(--surface2)] cursor-pointer transition-colors"
           >
             <ChevronDown size={14} />
           </button>

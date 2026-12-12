@@ -77,6 +77,19 @@ export default function SessionPage() {
         ? 'var(--green)'
         : 'var(--purple)';
 
+  const ringStroke =
+    timer.phase === 'focus'
+      ? 'url(#oc-rpm-gradient)'
+      : timer.phase === 'break'
+        ? 'var(--green)'
+        : 'var(--purple)';
+
+  const currentLap = Math.min(timer.cycle + 1, timer.maxCycles);
+  const lapLabel = `LAP ${String(currentLap).padStart(2, '0')}/${String(timer.maxCycles).padStart(2, '0')}`;
+
+  // Subtle radial gauge markers (1..8) positioned along the inner tachometer dial
+  const dialNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
+
   const statusText =
     timer.status === 'running'
       ? 'ACTIVO'
@@ -108,9 +121,9 @@ export default function SessionPage() {
         {/* Top Row: Subject, Cycles, Live Status, Config Menu */}
         <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 bg-[var(--bg3)] border border-[var(--border)] rounded-[2px] px-3 py-1.5">
+            <div className="flex items-center gap-2 bg-[var(--bg2)] border border-[var(--border)] rounded-full px-3.5 py-1.5">
               <span
-                className="w-2 h-2 shrink-0"
+                className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: selectedSubject?.color || 'var(--accent)' }}
               />
               <span className="font-mono-oc text-[12px] font-semibold text-[var(--text)]">
@@ -120,7 +133,7 @@ export default function SessionPage() {
 
             <select
               aria-label="Seleccionar materia de la sesión"
-              className="oc-select !w-[170px] !py-1.5"
+              className="oc-select !w-[175px] !py-1.5 !rounded-full !px-3.5"
               value={data.settings.lastSubject || ''}
               onChange={(e) => updateSettings({ lastSubject: e.target.value })}
             >
@@ -133,9 +146,9 @@ export default function SessionPage() {
             </select>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div>
-              <div className="oc-label mb-1">CICLO</div>
+          <div className="flex items-center gap-3.5">
+            <div className="px-3 py-1.5 rounded-full bg-[var(--bg2)] border border-[var(--border)] flex items-center gap-2">
+              <span className="oc-label">CICLO</span>
               <div className="flex items-center gap-1" aria-label={`Ciclo ${timer.cycle} de ${timer.maxCycles}`}>
                 {Array.from({ length: timer.maxCycles }).map((_, idx) => {
                   const done = idx < timer.cycle;
@@ -143,7 +156,7 @@ export default function SessionPage() {
                   return (
                     <span
                       key={idx}
-                      className="w-4 h-1 border transition-all"
+                      className="w-4 h-1.5 rounded-full border transition-all"
                       style={{
                         backgroundColor: done ? 'var(--accent)' : 'var(--bg4)',
                         borderColor: done || active ? 'var(--accent)' : 'var(--border2)',
@@ -155,7 +168,7 @@ export default function SessionPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg2)] border border-[var(--border)]">
               <span
                 className="oc-dot-live"
                 style={{
@@ -164,7 +177,7 @@ export default function SessionPage() {
                 }}
               />
               <span
-                className="font-mono-oc text-[10px]"
+                className="font-mono-oc text-[10px] font-semibold"
                 style={{
                   color: timer.status === 'paused' ? 'var(--amber)' : 'var(--green)',
                 }}
@@ -180,13 +193,13 @@ export default function SessionPage() {
                 aria-label="Configurar presets del temporizador"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((o) => !o)}
-                className="w-10 h-10 bg-[var(--bg3)] border border-[var(--border2)] rounded-[2px] text-[var(--text2)] hover:border-[var(--accent)] hover:text-[var(--accent)] flex items-center justify-center cursor-pointer transition-colors"
+                className="w-10 h-10 bg-[var(--bg2)] border border-[var(--border2)] rounded-[10px] text-[var(--text2)] hover:border-[var(--accent)] hover:text-[var(--accent)] flex items-center justify-center cursor-pointer transition-colors"
               >
                 <Menu size={18} />
               </button>
 
               {menuOpen && (
-                <div className="absolute right-0 top-12 w-[280px] bg-[var(--bg2)] border border-[var(--border2)] rounded-[2px] p-4 shadow-2xl z-50">
+                <div className="absolute right-0 top-12 w-[284px] bg-[var(--bg2)] border border-[var(--border2)] rounded-[12px] p-4 shadow-2xl z-50 backdrop-blur-md">
                   <div className="oc-label text-[var(--text2)] border-b border-[var(--border)] pb-2 mb-3">
                     MODO DE SESIÓN
                   </div>
@@ -202,7 +215,7 @@ export default function SessionPage() {
                             selectPreset(id);
                             if (id !== 'custom') setMenuOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-[2px] border font-hud text-[12px] font-bold tracking-[1.5px] uppercase flex items-center justify-between cursor-pointer transition-all ${
+                          className={`w-full text-left px-3 py-2 rounded-[8px] border font-hud text-[12px] font-bold tracking-[1.5px] uppercase flex items-center justify-between cursor-pointer transition-all ${
                             active
                               ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--text)]'
                               : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
@@ -210,7 +223,7 @@ export default function SessionPage() {
                         >
                           <span>{PRESET_LABELS[id]}</span>
                           {active && (
-                            <span className="w-1.5 h-1.5 bg-[var(--accent)]" />
+                            <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
                           )}
                         </button>
                       );
@@ -218,7 +231,7 @@ export default function SessionPage() {
                   </div>
 
                   {timer.preset === 'custom' && (
-                    <div className="mt-3 p-3 bg-[var(--bg3)] border border-[var(--border)] rounded-[2px] space-y-3">
+                    <div className="mt-3 p-3 bg-[var(--bg3)] border border-[var(--border)] rounded-[8px] space-y-3">
                       <div>
                         <div className="oc-label mb-1">
                           ENFOQUE: <span className="text-[var(--text)]">{data.settings.focusMin}m</span>
@@ -300,27 +313,75 @@ export default function SessionPage() {
           </div>
         </div>
 
-        {/* Hero Progress Ring */}
-        <div className="flex flex-col items-center my-5 sm:my-6 relative">
-          <div className="relative w-[264px] h-[264px] sm:w-[356px] sm:h-[356px]">
+        {/* Hero F1 Tachometer Progress Ring */}
+        <div className="flex flex-col items-center my-4 sm:my-5 relative">
+          <div className="relative w-[280px] h-[280px] sm:w-[372px] sm:h-[372px]">
             <svg viewBox="0 0 260 260" fill="none" className="w-full h-full oc-timer-svg">
-              <circle cx="130" cy="130" r="126" stroke="var(--border)" strokeWidth="1" />
+              <defs>
+                <linearGradient id="oc-rpm-gradient" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="var(--accent)" />
+                  <stop offset="65%" stopColor="var(--accent)" />
+                  <stop offset="100%" stopColor="var(--accent2)" />
+                </linearGradient>
+                <radialGradient id="oc-dial-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.09" />
+                  <stop offset="72%" stopColor="var(--bg2)" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="var(--bg2)" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+
+              {/* Soft cockpit dial interior */}
+              <circle cx="130" cy="130" r="110" fill="url(#oc-dial-glow)" />
+
+              {/* Outer bezel rings */}
+              <circle cx="130" cy="130" r="127" stroke="var(--border)" strokeWidth="1" />
+              <circle cx="130" cy="130" r="103" stroke="var(--border)" strokeWidth="0.75" opacity="0.65" />
+
+              {/* Inner precision tachometer ticks */}
               <circle
                 cx="130"
                 cy="130"
-                r="118"
+                r="107"
                 stroke="var(--border2)"
-                strokeWidth="2"
-                strokeDasharray="2 10.36"
+                strokeWidth="4"
+                strokeDasharray="1.5 12.5"
                 transform="rotate(-90 130 130)"
+                opacity="0.7"
               />
-              <circle cx="130" cy="130" r="118" stroke="var(--surface2)" strokeWidth="12" />
+
+              {/* Subtle RPM dial scale numerals (1..8) */}
+              {dialNumbers.map((num, index) => {
+                const angleDeg = 140 + (index / (dialNumbers.length - 1)) * 260;
+                const rad = (angleDeg * Math.PI) / 180;
+                const nx = 130 + Math.cos(rad) * 93;
+                const ny = 130 + Math.sin(rad) * 93;
+                return (
+                  <text
+                    key={num}
+                    x={nx}
+                    y={ny}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="var(--text3)"
+                    fontSize="8.5"
+                    fontFamily="'IBM Plex Mono', monospace"
+                    opacity="0.55"
+                  >
+                    {num}
+                  </text>
+                );
+              })}
+
+              {/* Main track */}
+              <circle cx="130" cy="130" r="118" stroke="var(--surface2)" strokeWidth="11" />
+
+              {/* Active F1 Telemetry Progress Arc (exact TIMER_RING_CIRCUMFERENCE preserved) */}
               <circle
                 cx="130"
                 cy="130"
                 r="118"
-                stroke={ringColor}
-                strokeWidth="12"
+                stroke={ringStroke}
+                strokeWidth="11"
                 strokeLinecap="round"
                 fill="none"
                 strokeDasharray={TIMER_RING_CIRCUMFERENCE}
@@ -333,21 +394,21 @@ export default function SessionPage() {
             {/* Centered Timer Readout + Samsung-Clock-style [BELL] [ESTIMATED COMPLETION TIME] */}
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
               <div
-                className="font-hud text-[62px] sm:text-[82px] font-extrabold text-[var(--text)] tracking-[2px] leading-none tabular-nums"
-                data-testid="timer-display"
-              >
-                {formatTimerDisplay(timer.remainSec)}
-              </div>
-
-              <div
-                className="font-mono-oc text-[12px] sm:text-[13px] tracking-[5px] uppercase mt-2"
+                className="font-mono-oc text-[11px] sm:text-[12px] font-semibold tracking-[4px] uppercase mb-1.5"
                 style={{ color: ringColor }}
               >
                 {getPhaseLabel(timer.phase)}
               </div>
 
+              <div
+                className="font-hud text-[60px] sm:text-[78px] font-extrabold text-[var(--text)] tracking-[2px] leading-none tabular-nums"
+                data-testid="timer-display"
+              >
+                {formatTimerDisplay(timer.remainSec)}
+              </div>
+
               {/* Centered [ BELL ICON ] [ ESTIMATED COMPLETION TIME ] */}
-              <div className="mt-3 pointer-events-auto flex items-center justify-center">
+              <div className="mt-2.5 pointer-events-auto flex items-center justify-center">
                 <button
                   type="button"
                   onClick={() => setAudioPopoverOpen((o) => !o)}
@@ -355,7 +416,7 @@ export default function SessionPage() {
                   aria-label={`Hora estimada de finalización ${estimatedTimeLabel}${nextDay ? ' (mañana)' : ''}. Abrir ajustes de sonido`}
                   title="Ajustes rápidos de sonido del temporizador"
                   data-testid="timer-eta-control"
-                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-[2px] border transition-colors cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border transition-colors cursor-pointer ${
                     audioPopoverOpen
                       ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--text)]'
                       : 'border-transparent hover:border-[var(--border2)] hover:bg-[var(--surface2)] text-[var(--text2)]'
@@ -384,12 +445,20 @@ export default function SessionPage() {
                   </span>
                 </button>
               </div>
+
+              {/* Subtle F1 sector & lap telemetry pill */}
+              <div
+                className="mt-2.5 px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--bg2)]/80 font-mono-oc text-[9px] tracking-[1.5px] text-[var(--text3)] uppercase"
+                aria-hidden="true"
+              >
+                S1 · S2 · S3 · {lapLabel}
+              </div>
             </div>
           </div>
 
           {/* Quick Audio Popover anchored cleanly below the timer center */}
           {audioPopoverOpen && (
-            <div className="absolute top-[210px] sm:top-[245px] left-1/2 -translate-x-1/2 z-40">
+            <div className="absolute top-[220px] sm:top-[258px] left-1/2 -translate-x-1/2 z-40">
               <TimerAudioPopover
                 open={audioPopoverOpen}
                 onClose={() => setAudioPopoverOpen(false)}
@@ -403,7 +472,7 @@ export default function SessionPage() {
               type="button"
               onClick={stopAlarm}
               data-testid="stop-alarm-btn"
-              className="mt-4 oc-btn oc-btn-danger animate-pulse !px-5 !py-2"
+              className="mt-4 oc-btn oc-btn-danger animate-pulse !rounded-full !px-5 !py-2"
             >
               <VolumeX size={15} />
               DETENER ALARMA
@@ -411,15 +480,16 @@ export default function SessionPage() {
           )}
 
           {/* Controls: Reset Phase | Play / Pause | Abort Mission */}
-          <div className="flex items-center gap-5 mt-8">
+          <div className="flex items-center gap-3 sm:gap-4 mt-7">
             <button
               type="button"
               onClick={resetCurrentPhase}
               title="Reiniciar fase actual"
               aria-label="Reiniciar fase actual"
-              className="w-[52px] h-[52px] rounded-full border border-[var(--border2)] bg-[var(--surface2)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] flex items-center justify-center cursor-pointer transition-all"
+              className="h-11 px-4 sm:px-5 rounded-full border border-[var(--border2)] bg-[var(--bg2)] text-[var(--text2)] hover:border-[var(--accent)] hover:text-[var(--accent)] inline-flex items-center justify-center gap-2 font-hud text-[12px] font-bold tracking-[1.5px] uppercase cursor-pointer transition-all"
             >
-              <RotateCcw size={20} />
+              <RotateCcw size={15} />
+              <span>Reset</span>
             </button>
 
             {timer.status === 'running' ? (
@@ -428,9 +498,10 @@ export default function SessionPage() {
                 onClick={pauseActiveTimer}
                 title="Pausar sesión"
                 aria-label="Pausar sesión"
-                className="w-[72px] h-[72px] sm:w-[74px] sm:h-[74px] rounded-full border border-[var(--amber)] bg-[var(--amber)] text-[#0d0a04] flex items-center justify-center cursor-pointer shadow-lg hover:brightness-110 transition-all"
+                className="h-12 px-7 sm:px-8 rounded-full border border-[var(--amber)] bg-[var(--amber)] text-[#0d0a04] inline-flex items-center justify-center gap-2 font-hud text-[14px] font-extrabold tracking-[2px] uppercase cursor-pointer shadow-lg hover:brightness-110 transition-all"
               >
-                <Pause size={28} fill="currentColor" />
+                <Pause size={18} fill="currentColor" />
+                <span>Pausar</span>
               </button>
             ) : (
               <button
@@ -438,9 +509,10 @@ export default function SessionPage() {
                 onClick={startTimer}
                 title={timer.status === 'paused' ? 'Reanudar sesión' : 'Iniciar misión'}
                 aria-label={timer.status === 'paused' ? 'Reanudar sesión' : 'Iniciar misión'}
-                className="w-[72px] h-[72px] sm:w-[74px] sm:h-[74px] rounded-full border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] flex items-center justify-center cursor-pointer shadow-lg hover:brightness-110 transition-all"
+                className="h-12 px-7 sm:px-8 rounded-full border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] inline-flex items-center justify-center gap-2 font-hud text-[14px] font-extrabold tracking-[2px] uppercase cursor-pointer shadow-lg hover:brightness-110 transition-all"
               >
-                <Play size={28} fill="currentColor" className="ml-0.5" />
+                <Play size={18} fill="currentColor" />
+                <span>{timer.status === 'paused' ? 'Reanudar' : 'Iniciar'}</span>
               </button>
             )}
 
@@ -449,15 +521,16 @@ export default function SessionPage() {
               onClick={abortMission}
               title="Abortar misión y reiniciar ciclo"
               aria-label="Abortar misión"
-              className="w-[52px] h-[52px] rounded-full border border-[var(--border2)] bg-[var(--surface2)] text-[var(--text)] hover:border-[var(--red)] hover:text-[var(--red)] flex items-center justify-center cursor-pointer transition-all"
+              className="h-11 px-4 sm:px-5 rounded-full border border-[var(--border2)] bg-[var(--bg2)] text-[var(--text2)] hover:border-[var(--red)] hover:text-[var(--red)] inline-flex items-center justify-center gap-2 font-hud text-[12px] font-bold tracking-[1.5px] uppercase cursor-pointer transition-all"
             >
-              <Square size={18} />
+              <Square size={14} />
+              <span>Detener</span>
             </button>
           </div>
         </div>
 
         {/* Preset summary strip */}
-        <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6 mt-2 mb-4 opacity-80">
+        <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-7 mt-2 mb-4 px-5 py-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg2)]">
           <div className="text-center">
             <div className="oc-label mb-1">ENFOQUE</div>
             <div className="font-hud text-[17px] font-extrabold text-[var(--accent)]">
@@ -495,10 +568,10 @@ export default function SessionPage() {
         )}
 
         {/* Session Objective */}
-        <div className="w-full max-w-[600px] mt-4">
+        <div className="w-full max-w-[600px] mt-3">
           <input
             type="text"
-            className="oc-input text-center !text-[13px] !py-3 !bg-black/30 tracking-wider"
+            className="oc-input text-center !text-[13px] !py-3 !rounded-[10px] tracking-wider"
             placeholder="OBJETIVO DE SESIÓN (¿en qué estás trabajando?)"
             value={sessionObjective}
             onChange={(e) => setSessionObjective(e.target.value)}
@@ -512,7 +585,7 @@ export default function SessionPage() {
         onClick={() => setQuickDumpOpen(true)}
         title="Descarga Mental Rápida"
         aria-label="Descarga Mental Rápida"
-        className="fixed bottom-20 md:bottom-6 right-5 z-[200] w-11 h-11 bg-[var(--accent)] text-[var(--bg)] flex items-center justify-center cursor-pointer shadow-xl hover:brightness-110 transition-transform hover:-translate-y-1"
+        className="fixed bottom-[132px] md:bottom-[104px] right-4 md:right-5 z-[180] w-11 h-11 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] flex items-center justify-center cursor-pointer shadow-xl hover:brightness-110 transition-transform hover:-translate-y-1"
       >
         <PenLine size={18} strokeWidth={2.2} />
       </button>

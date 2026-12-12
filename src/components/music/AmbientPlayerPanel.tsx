@@ -110,7 +110,7 @@ export function AmbientPlayerPanel() {
         >
           {/* Cover Artwork Card */}
           <div
-            className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-[4px] border border-[var(--border2)] shrink-0 flex flex-col items-center justify-center overflow-hidden shadow-lg"
+            className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-[12px] border border-[var(--border2)] shrink-0 flex flex-col items-center justify-center overflow-hidden shadow-lg"
             style={{ background: currentTrack.artworkGradient }}
           >
             <div
@@ -186,7 +186,7 @@ export function AmbientPlayerPanel() {
                 aria-pressed={prefs.shuffle}
                 aria-label="Alternar reproducción aleatoria"
                 title="Aleatorio"
-                className={`w-9 h-9 rounded-[3px] border flex items-center justify-center cursor-pointer transition-colors ${
+                className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                   prefs.shuffle
                     ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
                     : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
@@ -199,7 +199,7 @@ export function AmbientPlayerPanel() {
                 type="button"
                 onClick={() => void prevTrack()}
                 aria-label="Pista anterior"
-                className="w-9 h-9 rounded-[3px] border border-[var(--border2)] bg-[var(--bg3)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] flex items-center justify-center cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-full border border-[var(--border2)] bg-[var(--bg3)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] flex items-center justify-center cursor-pointer transition-colors"
               >
                 <SkipBack size={16} />
               </button>
@@ -211,7 +211,7 @@ export function AmbientPlayerPanel() {
                 }
                 aria-label={isPlaying ? 'Pausar música ambiental' : 'Reproducir música ambiental'}
                 data-testid="ambient-play-btn"
-                className="h-11 px-5 rounded-[3px] font-hud text-[13px] font-extrabold tracking-[2px] uppercase flex items-center gap-2 cursor-pointer transition-transform hover:scale-[1.02]"
+                className="h-11 px-6 rounded-full font-hud text-[13px] font-extrabold tracking-[2px] uppercase flex items-center gap-2 cursor-pointer transition-transform hover:scale-[1.02]"
                 style={{
                   backgroundColor: 'var(--accent)',
                   color: 'var(--accent-contrast)',
@@ -234,7 +234,7 @@ export function AmbientPlayerPanel() {
                 type="button"
                 onClick={() => void nextTrack()}
                 aria-label="Siguiente pista"
-                className="w-9 h-9 rounded-[3px] border border-[var(--border2)] bg-[var(--bg3)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] flex items-center justify-center cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-full border border-[var(--border2)] bg-[var(--bg3)] text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)] flex items-center justify-center cursor-pointer transition-colors"
               >
                 <SkipForward size={16} />
               </button>
@@ -245,7 +245,7 @@ export function AmbientPlayerPanel() {
                 aria-label={repeatLabel}
                 title={repeatLabel}
                 data-testid="repeat-mode-btn"
-                className={`w-9 h-9 rounded-[3px] border flex items-center justify-center cursor-pointer transition-colors ${
+                className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                   prefs.repeatMode !== 'off'
                     ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
                     : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
@@ -257,7 +257,7 @@ export function AmbientPlayerPanel() {
           </div>
 
           {/* Independent Music Volume Column */}
-          <div className="w-full sm:w-[190px] shrink-0 p-3 rounded-[3px] border border-[var(--border)] bg-[var(--bg3)]">
+          <div className="w-full sm:w-[196px] shrink-0 p-3.5 rounded-[10px] border border-[var(--border)] bg-[var(--bg3)]">
             <div className="flex items-center justify-between mb-2">
               <span className="oc-label">VOLUMEN MÚSICA</span>
               <span className="font-mono-oc text-[11px] font-semibold text-[var(--accent)] tabular-nums">
@@ -434,7 +434,7 @@ export function AmbientPlayerPanel() {
             setDragOver(false);
             void handleFiles(e.dataTransfer.files);
           }}
-          className={`mb-4 rounded-[4px] border border-dashed px-4 py-3 text-center transition-colors ${
+          className={`mb-4 rounded-[10px] border border-dashed px-4 py-3 text-center transition-colors ${
             dragOver
               ? 'border-[var(--accent)] bg-[var(--accent-glow)]'
               : 'border-[var(--border2)] bg-[var(--bg3)]/60'
@@ -465,7 +465,7 @@ export function AmbientPlayerPanel() {
                 key={col.id}
                 type="button"
                 onClick={() => setCollection(col.id)}
-                className={`px-2.5 py-1.5 rounded-[3px] border font-hud text-[10px] font-bold tracking-[1.5px] uppercase cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full border font-hud text-[10px] font-bold tracking-[1.5px] uppercase cursor-pointer transition-colors ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)]'
                     : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
@@ -497,7 +497,7 @@ export function AmbientPlayerPanel() {
               return (
                 <div
                   key={track.id}
-                  className={`flex items-center gap-3 py-2.5 px-2 rounded-[3px] transition-colors ${
+                  className={`flex items-center gap-3 py-2.5 px-2.5 rounded-[8px] transition-colors ${
                     isSelected ? 'bg-[var(--surface2)]' : 'hover:bg-[var(--surface)]'
                   }`}
                 >
@@ -511,7 +511,7 @@ export function AmbientPlayerPanel() {
                       }
                     }}
                     aria-label={isTrackPlaying ? `Pausar ${track.title}` : `Reproducir ${track.title}`}
-                    className="w-9 h-9 rounded-[3px] border border-[var(--border2)] shrink-0 flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+                    className="w-9 h-9 rounded-[8px] border border-[var(--border2)] shrink-0 flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
                     style={{ background: track.artworkGradient }}
                   >
                     {isTrackPlaying ? (

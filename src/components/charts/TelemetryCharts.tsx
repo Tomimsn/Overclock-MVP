@@ -48,7 +48,7 @@ function buildTooltipTheme(tokens: ThemeTokens) {
     titleFont: { family: "'Barlow Condensed', sans-serif", size: 14, weight: 700 as const },
     bodyFont: { family: "'IBM Plex Mono', monospace", size: 11 },
     padding: 10,
-    cornerRadius: 3,
+    cornerRadius: 8,
     displayColors: true,
   };
 }
@@ -158,7 +158,7 @@ export const SubjectDistributionChart = React.memo(function SubjectDistributionC
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: variant === 'doughnut' ? '64%' : '0%',
+        cutout: variant === 'doughnut' ? '68%' : '0%',
         animation: animations ? { duration: 550, easing: 'easeOutQuart' } : false,
         plugins: {
           legend: { display: false },
@@ -189,6 +189,8 @@ export const SubjectDistributionChart = React.memo(function SubjectDistributionC
     );
   }
 
+  const totalMinutes = slices.reduce((sum, s) => sum + s.minutes, 0);
+
   return (
     <div className="flex flex-col sm:flex-row items-center gap-4">
       <div className="relative w-full max-w-[220px] sm:w-[46%] shrink-0" style={{ height }}>
@@ -197,6 +199,16 @@ export const SubjectDistributionChart = React.memo(function SubjectDistributionC
           role="img"
           aria-label="Gráfico de distribución de estudio por materia"
         />
+        {variant === 'doughnut' && totalMinutes > 0 && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="font-hud text-[22px] font-extrabold text-[var(--text)] leading-none tabular-nums">
+              {formatDuration(totalMinutes, true)}
+            </span>
+            <span className="font-mono-oc text-[9px] tracking-[1.5px] uppercase text-[var(--text3)] mt-1">
+              TOTAL
+            </span>
+          </div>
+        )}
       </div>
       <ul className="w-full sm:flex-1 space-y-2 max-h-[210px] overflow-y-auto pr-1">
         {slices.map((s) => (
@@ -206,7 +218,7 @@ export const SubjectDistributionChart = React.memo(function SubjectDistributionC
           >
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="w-2.5 h-2.5 shrink-0 rounded-[2px]"
+                className="w-2.5 h-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: s.color }}
               />
               <span className="truncate text-[var(--text)] font-hud text-[13px] font-bold tracking-wide">
@@ -264,7 +276,7 @@ export const WeeklyFocusBarChart = React.memo(function WeeklyFocusBarChart({
           backgroundColor: days.map((v) => (v > 0 ? `${accent}aa` : emptyFill)),
           borderColor: days.map((v) => (v > 0 ? accent : emptyBorder)),
           borderWidth: 1,
-          borderRadius: 3,
+          borderRadius: 6,
         },
       ],
     };
@@ -478,7 +490,7 @@ export const SessionsBySubjectChart = React.memo(function SessionsBySubjectChart
           backgroundColor: slices.map((s) => `${s.color}aa`),
           borderColor: slices.map((s) => s.color),
           borderWidth: 1.5,
-          borderRadius: 3,
+          borderRadius: 6,
         },
       ],
     };

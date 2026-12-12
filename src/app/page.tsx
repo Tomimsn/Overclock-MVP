@@ -111,18 +111,18 @@ export default function HomePage() {
         right={
           <>
             <div
-              className="flex items-center gap-2 rounded-[3px] border border-[var(--border)] border-l-2 border-l-[var(--amber)] px-3 py-1.5 bg-[var(--bg2)]"
+              className="flex items-center gap-2 rounded-full border border-[var(--border2)] px-3.5 py-1.5 bg-[var(--bg2)] shadow-sm"
               title={`Récord histórico: ${telemetry.streaks.longestStreak} días`}
             >
-              <Zap size={15} className="text-[var(--amber)] shrink-0" />
-              <span className="font-hud text-[17px] font-bold text-[var(--amber)] tabular-nums">
+              <Zap size={14} className="text-[var(--amber)] shrink-0" />
+              <span className="font-hud text-[16px] font-bold text-[var(--amber)] tabular-nums">
                 {telemetry.streaks.currentStreak}
               </span>
-              <span className="font-mono-oc text-[10px] text-[var(--text3)] whitespace-nowrap">
+              <span className="font-mono-oc text-[10px] text-[var(--text2)] whitespace-nowrap">
                 DÍAS DE RACHA
               </span>
             </div>
-            <Link href="/session" className="oc-btn oc-btn-primary">
+            <Link href="/session" className="oc-btn oc-btn-primary !rounded-full !px-4">
               <Play size={13} fill="currentColor" />
               {ctaLabel}
             </Link>
@@ -136,6 +136,18 @@ export default function HomePage() {
           value={formatDuration(dailyOverview.totalMinutes)}
           label="ENFOQUE HOY"
           sub={`+${dailyOverview.xpToday} XP ganados hoy`}
+          visual={
+            <svg width="46" height="26" viewBox="0 0 46 26" fill="none" aria-hidden="true" className="opacity-85">
+              <path
+                d="M2 22L12 16L20 19L30 9L44 4"
+                stroke="var(--accent)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="44" cy="4" r="2.5" fill="var(--accent)" />
+            </svg>
+          }
         />
         <StatCard
           value={dailyOverview.completedSessions}
@@ -144,6 +156,22 @@ export default function HomePage() {
             dailyOverview.avgSessionMinutes !== null
               ? `Promedio: ${dailyOverview.avgSessionMinutes}m por sesión`
               : 'Sin sesiones completadas hoy'
+          }
+          visual={
+            <div className="flex items-center gap-1 pt-1" aria-hidden="true">
+              {Array.from({ length: dailyOverview.cyclesPerPomodoro }).map((_, i) => (
+                <span
+                  key={i}
+                  className="w-2.5 h-2.5 rounded-[3px] border transition-colors"
+                  style={{
+                    backgroundColor:
+                      i < dailyOverview.sessionsInCurrentCycle ? 'var(--accent)' : 'transparent',
+                    borderColor:
+                      i < dailyOverview.sessionsInCurrentCycle ? 'var(--accent)' : 'var(--border2)',
+                  }}
+                />
+              ))}
+            </div>
           }
         />
         <StatCard
@@ -160,6 +188,36 @@ export default function HomePage() {
                 ? `Cumplida (+${formatDuration(dailyOverview.goalSurplusMinutes, true)} extra)`
                 : '¡Meta diaria cumplida!'
               : `Faltan ${formatDuration(dailyOverview.goalRemainingMinutes, true)}`
+          }
+          visual={
+            <div className="relative w-11 h-11 shrink-0" aria-hidden="true">
+              <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90">
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="17"
+                  fill="none"
+                  stroke="var(--bg4)"
+                  strokeWidth="4"
+                />
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="17"
+                  fill="none"
+                  stroke={dailyOverview.goalReached ? 'var(--green)' : 'var(--accent)'}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={106.81}
+                  strokeDashoffset={
+                    106.81 - (Math.min(100, Math.max(0, dailyOverview.goalProgressPercent)) / 100) * 106.81
+                  }
+                />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center font-mono-oc text-[9px] font-bold text-[var(--text2)] tabular-nums">
+                {dailyOverview.goalProgressPercent}%
+              </span>
+            </div>
           }
         />
       </section>
@@ -233,7 +291,7 @@ export default function HomePage() {
           <ProgressBar
             percent={dailyOverview.goalProgressPercent}
             color={dailyOverview.goalReached ? 'var(--green)' : undefined}
-            className="!h-[7px] !rounded-[2px]"
+            className="!h-[8px] !rounded-full"
           />
 
           {/* Current Pomodoro Cycle Block Indicator */}
@@ -249,7 +307,7 @@ export default function HomePage() {
                   return (
                     <span
                       key={idx}
-                      className="w-5 h-1.5 rounded-[1px] border transition-colors"
+                      className="w-5 h-1.5 rounded-full border transition-colors"
                       style={{
                         backgroundColor: filled ? 'var(--accent)' : 'var(--bg4)',
                         borderColor: filled ? 'var(--accent)' : 'var(--border2)',
@@ -287,7 +345,7 @@ export default function HomePage() {
                       key={mins}
                       type="button"
                       onClick={() => handleApplyGoal(mins)}
-                      className={`px-2.5 py-1 rounded-[3px] border font-mono-oc text-[11px] cursor-pointer transition-colors ${
+                      className={`px-2.5 py-1 rounded-[6px] border font-mono-oc text-[11px] cursor-pointer transition-colors ${
                         active
                           ? 'border-[var(--accent)] bg-[var(--accent-glow)] text-[var(--accent)] font-semibold'
                           : 'border-[var(--border)] bg-[var(--bg3)] text-[var(--text2)] hover:border-[var(--border2)]'
@@ -397,10 +455,10 @@ export default function HomePage() {
                 return (
                   <div
                     key={`${s.id}-${s.timestamp}`}
-                    className="flex items-center gap-3 py-2.5 hover:bg-[var(--surface)] transition-colors px-1.5 rounded-[2px]"
+                    className="flex items-center gap-3 py-2.5 hover:bg-[var(--surface)] transition-colors px-2 rounded-[8px]"
                   >
                     <span
-                      className="w-[3px] h-4 rounded-[1px] shrink-0"
+                      className="w-[3px] h-5 rounded-full shrink-0"
                       style={{ backgroundColor: color }}
                     />
                     <div className="flex-1 min-w-0">
@@ -454,7 +512,7 @@ export default function HomePage() {
                 <Link
                   key={exam.id}
                   href="/exams"
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg2)] px-3.5 py-3 hover:border-[var(--border2)] transition-colors ${
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg2)] px-4 py-3 hover:border-[var(--border2)] transition-colors ${
                     status === 'today-state' ? 'bg-[var(--amber-glow)]' : ''
                   }`}
                   style={{ borderLeft: `3px solid ${color}` }}
@@ -462,7 +520,7 @@ export default function HomePage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
                       <span
-                        className="inline-flex items-center px-1.5 py-0.5 rounded-[2px] border font-hud text-[9px] font-extrabold tracking-[1.5px] uppercase"
+                        className="inline-flex items-center px-2 py-0.5 rounded-full border font-hud text-[9px] font-extrabold tracking-[1.5px] uppercase"
                         style={{ color, borderColor: `${color}55` }}
                       >
                         {exam.type}

@@ -60,7 +60,7 @@ export default function MusicPage() {
       {/* Unified Source & Section Navigation */}
       <nav
         aria-label="Fuentes y secciones de música"
-        className="flex border-b border-[var(--border)] overflow-x-auto gap-1"
+        className="flex border-b border-[var(--border)] overflow-x-auto gap-1.5 pb-1"
       >
         {tabs.map(({ id, label, icon: Icon }) => {
           const selected = activeTab === id;
@@ -72,10 +72,10 @@ export default function MusicPage() {
               onClick={() => handleTabSelect(id)}
               aria-current={selected ? 'page' : undefined}
               data-testid={`music-tab-${id}`}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 font-hud text-[11px] font-bold tracking-[1.5px] uppercase border-b-2 -mb-px cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] font-hud text-[11px] font-bold tracking-[1.5px] uppercase border cursor-pointer transition-all whitespace-nowrap shrink-0 ${
                 selected
-                  ? 'text-[var(--accent)] border-[var(--accent)]'
-                  : 'text-[var(--text3)] border-transparent hover:text-[var(--text)]'
+                  ? 'text-[var(--accent)] border-[var(--accent)] bg-[var(--accent-glow)]'
+                  : 'text-[var(--text3)] border-transparent hover:text-[var(--text)] hover:bg-[var(--surface)]'
               }`}
             >
               <Icon size={13} />
