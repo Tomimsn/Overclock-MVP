@@ -15,7 +15,7 @@ import {
   resolveExamStatus,
 } from '@/domain/exams';
 import type { Exam, ExamStatus, Subject } from '@/domain/types';
-import { useOverclockData } from '@/state/OverclockContext';
+import { useOverclockClock, useOverclockData } from '@/state/OverclockContext';
 
 function typeBadgeClasses(type: string): string {
   const cat = getExamTypeCategory(type);
@@ -50,7 +50,8 @@ export function SubjectExamsSection({
   subject: Subject;
   onClose: () => void;
 }) {
-  const { nowMs, data, resolvedTimezone, saveExam, deleteExam, showToast } = useOverclockData();
+  const { data, resolvedTimezone, saveExam, deleteExam, showToast } = useOverclockData();
+  const nowMs = useOverclockClock();
 
   const [formOpen, setFormOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);

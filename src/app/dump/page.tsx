@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Check, Compass, Pin, X } from 'lucide-react';
 import { HudHeader, Tag } from '@/components/ui/Primitives';
 import { useOverclockData } from '@/state/OverclockContext';
@@ -27,14 +27,30 @@ export default function DumpPage() {
   const [input, setInput] = useState('');
   const [filter, setFilter] = useState<DumpFilter>('all');
 
-  const filtered = data.notes.filter((n) => {
-    if (filter === 'pinned') return n.pinned;
-    if (filter === 'explore') return n.explore;
-    if (filter === 'completed') return n.completed;
-    return true;
-  });
+  const pinnedCount = useMemo(
+    () => data.notes.reduce((acc, n) => acc + (n.pinned ? 1 : 0), 0),
+    [data.notes],
+  );
 
-  const pinnedCount = data.notes.filter((n) => n.pinned).length;
+  // Memoize filtered, reversed list + formatted timestamps so typing in input never re-scans notes
+  const visibleNotes = useMemo(() => {
+    const filtered = data.notes.filter((n) => {
+      if (filter === 'pinned') return n.pinned;
+      if (filter === 'explore') return n.explore;
+      if (filter === 'completed') return n.completed;
+      return true;
+    });
+    return filtered.reverse().map((note) => {
+      const dt = new Date(note.timestamp);
+      const formattedTime = Number.isNaN(dt.getTime())
+        ? ''
+        : `${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}`;
+      return { note, formattedTime };
+    });
+  }, [data.notes, filter]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,20 +103,12 @@ export default function DumpPage() {
       </div>
 
       <div className="space-y-2">
-        {filtered.length === 0 ? (
+        {visibleNotes.length === 0 ? (
           <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg3)] p-6 text-center font-mono-oc text-[12px] text-[var(--text3)]">
             Sin notas en esta vista. {filter === 'all' ? '¡Captura algo!' : ''}
           </div>
         ) : (
-          [...filtered].reverse().map((note) => {
-            const dt = new Date(note.timestamp);
-            const formattedTime = Number.isNaN(dt.getTime())
-              ? ''
-              : `${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}`;
-
+          visibleNotes.map(({ note, formattedTime }) => {
             return (
               <div
                 key={note.id}

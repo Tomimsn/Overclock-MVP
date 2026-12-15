@@ -12,12 +12,11 @@ import {
   getOrphanedExams,
   getUpcomingExams,
 } from '@/domain/exams';
-import type { Subject } from '@/domain/types';
-import { useOverclockData } from '@/state/OverclockContext';
+import type { Exam, Subject } from '@/domain/types';
+import { useOverclockClock, useOverclockData } from '@/state/OverclockContext';
 
 export default function SubjectsPage() {
   const {
-    nowMs,
     data,
     telemetry,
     resolvedTimezone,
@@ -28,6 +27,7 @@ export default function SubjectsPage() {
     deleteExam,
     showToast,
   } = useOverclockData();
+  const nowMs = useOverclockClock();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,6 +59,26 @@ export default function SubjectsPage() {
     () => getOrphanedExams(data.exams, data.subjects),
     [data.exams, data.subjects],
   );
+
+  // Pre-index exams and upcoming exams per subject once instead of filtering & sorting inside `.map()` on every modal keystroke
+  const examsBySubject = useMemo(() => {
+    const map = new Map<string, Exam[]>();
+    for (const ex of data.exams) {
+      if (!ex.subjectId) continue;
+      const list = map.get(ex.subjectId);
+      if (list) list.push(ex);
+      else map.set(ex.subjectId, [ex]);
+    }
+    return map;
+  }, [data.exams]);
+
+  const upcomingBySubject = useMemo(() => {
+    const map = new Map<string, Exam[]>();
+    for (const [subjId, list] of examsBySubject.entries()) {
+      map.set(subjId, getUpcomingExams(list, nowMs, resolvedTimezone));
+    }
+    return map;
+  }, [examsBySubject, nowMs, resolvedTimezone]);
 
   const pendingDeleteExams = useMemo(
     () => (pendingDelete ? getExamsForSubject(data.exams, pendingDelete.id) : []),
@@ -218,8 +238,8 @@ export default function SubjectsPage() {
           const avgMins = st?.avgMinutes ?? 0;
           const pct = Math.min(100, Math.round((totalMinutes / 300) * 100));
 
-          const subjExams = getExamsForSubject(data.exams, subj.id);
-          const subjUpcoming = getUpcomingExams(subjExams, nowMs, resolvedTimezone);
+          const subjExams = examsBySubject.get(subj.id) ?? [];
+          const subjUpcoming = upcomingBySubject.get(subj.id) ?? [];
           const nextExam = subjUpcoming[0];
           const isExpanded = selectedSubjectId === subj.id;
 

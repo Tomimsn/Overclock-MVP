@@ -10,6 +10,73 @@ import type { Session } from './types';
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 
+// Module-level Intl.DateTimeFormat & timezone caches eliminate repeated ICU constructor overhead
+// in hot loops (e.g. 1s ExamCountdown ticks, exam sorting, and multi-hundred session scans).
+const resolvedTzCache = new Map<string, string>();
+const dateKeyFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const hourFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const wallClockFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const wallClockEpochCache = new Map<string, number>();
+const MAX_EPOCH_CACHE_ENTRIES = 512;
+
+function getSystemTimezone(): string {
+  const cached = resolvedTzCache.get('__system__');
+  if (cached) return cached;
+  let tz = 'UTC';
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    tz = 'UTC';
+  }
+  resolvedTzCache.set('__system__', tz);
+  return tz;
+}
+
+function getDateKeyFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = dateKeyFormatterCache.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    dateKeyFormatterCache.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+function getHourFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = hourFormatterCache.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    });
+    hourFormatterCache.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+function getWallClockFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = wallClockFormatterCache.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    wallClockFormatterCache.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
 export interface DateParts {
   year: number;
   month: number; // 1..12
@@ -44,22 +111,20 @@ export function parseDateKey(dateKey: string): DateParts | null {
   return { year, month, day };
 }
 
-/** Validates an IANA timezone string and resolves `'auto'` safely. */
+/** Validates an IANA timezone string and resolves `'auto'` safely (cached). */
 export function resolveTimezone(settingTz?: string): string {
-  const fallback = (() => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    } catch {
-      return 'UTC';
-    }
-  })();
+  if (!settingTz || settingTz === 'auto') return getSystemTimezone();
 
-  if (!settingTz || settingTz === 'auto') return fallback;
+  const cached = resolvedTzCache.get(settingTz);
+  if (cached) return cached;
 
   try {
-    Intl.DateTimeFormat('en-US', { timeZone: settingTz });
+    getDateKeyFormatter(settingTz);
+    resolvedTzCache.set(settingTz, settingTz);
     return settingTz;
   } catch {
+    const fallback = getSystemTimezone();
+    resolvedTzCache.set(settingTz, fallback);
     return fallback;
   }
 }
@@ -73,16 +138,17 @@ export function toDateKey(date: Date, timeZone?: string): string {
       day: date.getDate(),
     });
   }
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
+  const parts = getDateKeyFormatter(timeZone).formatToParts(date);
 
-  const year = Number(parts.find((p) => p.type === 'year')?.value ?? date.getUTCFullYear());
-  const month = Number(parts.find((p) => p.type === 'month')?.value ?? date.getUTCMonth() + 1);
-  const day = Number(parts.find((p) => p.type === 'day')?.value ?? date.getUTCDate());
+  let year = date.getUTCFullYear();
+  let month = date.getUTCMonth() + 1;
+  let day = date.getUTCDate();
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p.type === 'year') year = Number(p.value);
+    else if (p.type === 'month') month = Number(p.value);
+    else if (p.type === 'day') day = Number(p.value);
+  }
   return formatDateParts({ year, month, day });
 }
 
@@ -265,12 +331,14 @@ export function getSessionHour(
   if (!timeZone) {
     return parsed.getHours();
   }
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(parsed);
-  const raw = Number(parts.find((p) => p.type === 'hour')?.value ?? NaN);
+  const parts = getHourFormatter(timeZone).formatToParts(parsed);
+  let raw = Number.NaN;
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].type === 'hour') {
+      raw = Number(parts[i].value);
+      break;
+    }
+  }
   return Number.isFinite(raw) ? raw % 24 : null;
 }
 
@@ -278,8 +346,8 @@ export function getSessionHour(
  * Converts a wall-clock date (`YYYY-MM-DD`) and time (`HH:MM`, default `'23:59'`)
  * in a specific IANA `timeZone` into an exact UTC epoch timestamp (ms).
  *
- * Uses two-pass `Intl.DateTimeFormat` offset convergence so it handles DST
- * transitions and arbitrary non-local timezones accurately without external deps.
+ * Uses two-pass `Intl.DateTimeFormat` offset convergence (with cached formatter & memoized result)
+ * so it handles DST transitions and arbitrary non-local timezones accurately without external deps.
  */
 export function wallClockToEpochMs(dateKey: string, timeStr: string, timeZone: string): number {
   const parts = parseDateKey(dateKey);
@@ -290,25 +358,31 @@ export function wallClockToEpochMs(dateKey: string, timeStr: string, timeZone: s
   const minute = tm ? Math.min(59, Math.max(0, Number(tm[2]))) : 59;
 
   const tz = resolveTimezone(timeZone);
-  const targetAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute, 0, 0);
+  const cacheKey = `${tz}|${parts.year}-${parts.month}-${parts.day}|${hour}:${minute}`;
+  const cached = wallClockEpochCache.get(cacheKey);
+  if (cached !== undefined) return cached;
 
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
+  const targetAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute, 0, 0);
+  const dtf = getWallClockFormatter(tz);
 
   const zonedAsUtc = (epochMs: number): number => {
     const p = dtf.formatToParts(new Date(epochMs));
-    const get = (type: string) => Number(p.find((x) => x.type === type)?.value ?? 0);
-    // Guard against hour=24 edge case in some ICU builds
-    const h = get('hour') % 24;
-    return Date.UTC(get('year'), get('month') - 1, get('day'), h, get('minute'), get('second'), 0);
+    let y = 0;
+    let mo = 1;
+    let d = 1;
+    let h = 0;
+    let mi = 0;
+    let sc = 0;
+    for (let i = 0; i < p.length; i++) {
+      const part = p[i];
+      if (part.type === 'year') y = Number(part.value);
+      else if (part.type === 'month') mo = Number(part.value);
+      else if (part.type === 'day') d = Number(part.value);
+      else if (part.type === 'hour') h = Number(part.value) % 24;
+      else if (part.type === 'minute') mi = Number(part.value);
+      else if (part.type === 'second') sc = Number(part.value);
+    }
+    return Date.UTC(y, mo - 1, d, h, mi, sc, 0);
   };
 
   // First approximation
@@ -317,7 +391,14 @@ export function wallClockToEpochMs(dateKey: string, timeStr: string, timeZone: s
   guess = targetAsUtc - offset;
   // Second pass refines across DST boundary
   offset = zonedAsUtc(guess) - guess;
-  return targetAsUtc - offset;
+  const result = targetAsUtc - offset;
+
+  if (wallClockEpochCache.size >= MAX_EPOCH_CACHE_ENTRIES) {
+    const oldestKey = wallClockEpochCache.keys().next().value;
+    if (oldestKey !== undefined) wallClockEpochCache.delete(oldestKey);
+  }
+  wallClockEpochCache.set(cacheKey, result);
+  return result;
 }
 
 /** Formats minutes as `Xh Ym` (or `Ym` when under 1h if compact). */

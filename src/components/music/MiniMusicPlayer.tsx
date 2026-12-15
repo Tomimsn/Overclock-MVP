@@ -44,7 +44,6 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
     prefs,
     currentTrack,
     playback,
-    spotifyConnect,
     isDucked,
     autoplayBlocked,
     setActiveSource,
@@ -61,15 +60,12 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
   if (!hydrated || !prefs.showMiniPlayer) return null;
 
   const isAmbient = prefs.activeSource === 'ambient';
-  const isSpotifyConnect = prefs.activeSource === 'spotify' && spotifyConnect.active;
 
   const sourceLabel =
     prefs.activeSource === 'ambient'
       ? 'AMBIENT'
       : prefs.activeSource === 'spotify'
-        ? isSpotifyConnect
-          ? 'SPOTIFY LIVE'
-          : 'SPOTIFY'
+        ? 'SPOTIFY'
         : 'YT MUSIC';
 
   const { capabilities } = playback;
@@ -78,13 +74,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
       ? Math.min(100, Math.max(0, (playback.currentTimeSec / playback.durationSec) * 100))
       : 0;
 
-  // Displayed volume reflects actual Spotify device volume when connected via Web API, else persisted music volume
-  const effectiveVolumePct =
-    isSpotifyConnect && typeof spotifyConnect.device?.volumePercent === 'number'
-      ? spotifyConnect.device.volumePercent
-      : prefs.muted
-        ? 0
-        : Math.round(prefs.volume * 100);
+  const effectiveVolumePct = prefs.muted ? 0 : Math.round(prefs.volume * 100);
 
   const statusDotColor =
     playback.statusLabel === 'playing'
@@ -181,6 +171,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
           )}
           <Link
             href="/music"
+            prefetch={false}
             aria-label="Abrir sección de Música"
             title="Abrir reproductor completo"
             className="w-6 h-6 rounded-full flex items-center justify-center text-[var(--text2)] hover:text-[var(--accent)] hover:bg-[var(--surface2)] transition-colors"
@@ -204,6 +195,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
         {/* Real Artwork Tile (falls back cleanly to gradient + spinning disc) */}
         <Link
           href="/music"
+          prefetch={false}
           aria-label="Abrir reproductor completo de Música"
           className="relative w-10 h-10 rounded-[8px] shrink-0 border border-[var(--border2)] flex items-center justify-center overflow-hidden"
           style={{
@@ -281,7 +273,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
                 ? playback.isPlaying
                   ? 'Pausar'
                   : 'Reproducir'
-                : 'Carga un enlace o conecta Spotify en Música'
+                : 'Carga un enlace en Música'
             }
             data-testid="mini-player-toggle"
             className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform ${

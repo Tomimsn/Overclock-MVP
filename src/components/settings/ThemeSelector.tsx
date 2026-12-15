@@ -24,7 +24,7 @@ const CATEGORY_TABS: { id: FilterTab; label: string }[] = [
   { id: 'custom', label: 'PERSONALIZADOS' },
 ];
 
-function ThemePreviewCard({
+const ThemePreviewCard = React.memo(function ThemePreviewCard({
   theme,
   active,
   isCustom,
@@ -194,7 +194,7 @@ function ThemePreviewCard({
       </div>
     </div>
   );
-}
+});
 
 /**
  * Expanded Theme Selector & Custom Theme Manager:
@@ -237,6 +237,20 @@ export function ThemeSelector() {
     [allThemes, filter],
   );
 
+  const countsByCategory = useMemo(() => {
+    const map: Record<FilterTab, number> = {
+      all: allThemes.length,
+      f1: 0,
+      motorsport: 0,
+      studio: 0,
+      custom: 0,
+    };
+    for (const t of allThemes) {
+      map[t.category] = (map[t.category] || 0) + 1;
+    }
+    return map;
+  }, [allThemes]);
+
   const openCreateModal = () => {
     setEditingCustom(null);
     setCreatorOpen(true);
@@ -272,10 +286,7 @@ export function ThemeSelector() {
       <div className="flex flex-wrap items-center gap-1.5 mb-3">
         {CATEGORY_TABS.map((tab) => {
           const isSelected = filter === tab.id;
-          const count =
-            tab.id === 'all'
-              ? allThemes.length
-              : allThemes.filter((t) => t.category === tab.id).length;
+          const count = countsByCategory[tab.id];
           return (
             <button
               key={tab.id}

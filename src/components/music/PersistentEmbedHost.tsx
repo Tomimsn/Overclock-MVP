@@ -22,31 +22,49 @@ function useDockRect(dockEl: HTMLElement | null): DockRect | null {
       return;
     }
 
+    let rafId: number | null = null;
+
     const measure = () => {
       const r = dockEl.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) {
-        setRect(null);
+        setRect((prev) => (prev === null ? prev : null));
         return;
       }
-      setRect({
-        top: Math.round(r.top),
-        left: Math.round(r.left),
-        width: Math.round(r.width),
-        height: Math.round(r.height),
+      const top = Math.round(r.top);
+      const left = Math.round(r.left);
+      const width = Math.round(r.width);
+      const height = Math.round(r.height);
+      setRect((prev) =>
+        prev &&
+        prev.top === top &&
+        prev.left === left &&
+        prev.width === width &&
+        prev.height === height
+          ? prev
+          : { top, left, width, height },
+      );
+    };
+
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        measure();
       });
     };
 
     measure();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleMeasure) : null;
     ro?.observe(dockEl);
-    window.addEventListener('resize', measure, { passive: true });
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
     // Capture-phase scroll listener tracks nested scrolling containers (e.g. `.oc-main`)
-    window.addEventListener('scroll', measure, { passive: true, capture: true });
+    window.addEventListener('scroll', scheduleMeasure, { passive: true, capture: true });
 
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, { capture: true });
+      window.removeEventListener('resize', scheduleMeasure);
+      window.removeEventListener('scroll', scheduleMeasure, { capture: true });
     };
   }, [dockEl]);
 

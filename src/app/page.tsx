@@ -23,7 +23,98 @@ import {
 } from '@/domain/constants';
 import { formatDuration, parseDateKey } from '@/domain/dates';
 import { getUpcomingExams, resolveExamStatus } from '@/domain/exams';
-import { useOverclockData, useTimerStatus } from '@/state/OverclockContext';
+import { useOverclockClock, useOverclockData, useTimerStatus } from '@/state/OverclockContext';
+import type { Exam, Subject } from '@/domain/types';
+
+/** Isolated exam strip consuming minute-level `useOverclockClock()` so 60s ticks never re-render Home KPIs or charts. */
+const UpcomingExamsSection = React.memo(function UpcomingExamsSection({
+  hydrated,
+  exams,
+  subjectById,
+  resolvedTimezone,
+}: {
+  hydrated: boolean;
+  exams: Exam[];
+  subjectById: Map<string, Subject>;
+  resolvedTimezone: string;
+}) {
+  const nowMs = useOverclockClock();
+  const upcomingExams = useMemo(
+    () => (hydrated ? getUpcomingExams(exams, nowMs, resolvedTimezone).slice(0, 3) : []),
+    [hydrated, exams, nowMs, resolvedTimezone],
+  );
+
+  return (
+    <section aria-label="Próximos exámenes">
+      <div className="flex items-center justify-between mb-2.5">
+        <div className="flex items-center gap-2 font-hud text-[11px] font-extrabold tracking-[2.5px] text-[var(--text2)] uppercase">
+          <span className="oc-pulse-red" />
+          PRÓXIMOS EXÁMENES
+        </div>
+        <Link href="/subjects" prefetch={false} className="oc-btn oc-btn-ghost !text-[10px] !py-1 !px-2.5 !min-h-[28px]">
+          VER EN MATERIAS →
+        </Link>
+      </div>
+
+      {upcomingExams.length === 0 ? (
+        <div className="oc-panel text-center py-5 font-mono-oc text-[11px] text-[var(--text3)]">
+          Sin exámenes próximos —{' '}
+          <Link
+            href="/subjects"
+            prefetch={false}
+            className="text-[var(--accent)] hover:underline font-hud tracking-widest uppercase ml-1"
+          >
+            AGENDAR DESDE MATERIAS →
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {upcomingExams.map((exam) => {
+            const subj = exam.subjectId ? subjectById.get(exam.subjectId) : undefined;
+            const color = subj?.color || 'var(--accent)';
+            const status = resolveExamStatus(exam, nowMs, resolvedTimezone);
+            const targetHref = exam.subjectId
+              ? `/subjects?subject=${encodeURIComponent(exam.subjectId)}`
+              : '/subjects';
+            return (
+              <Link
+                key={exam.id}
+                href={targetHref}
+                prefetch={false}
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg2)] px-4 py-3 hover:border-[var(--border2)] transition-colors ${
+                  status === 'today-state' ? 'bg-[var(--amber-glow)]' : ''
+                }`}
+                style={{ borderLeft: `3px solid ${color}` }}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                    <span
+                      className="inline-flex items-center px-2 py-0.5 rounded-full border font-hud text-[9px] font-extrabold tracking-[1.5px] uppercase"
+                      style={{ color, borderColor: `${color}55` }}
+                    >
+                      {exam.type}
+                    </span>
+                    <span className="font-hud text-[15px] font-extrabold text-[var(--text)] truncate">
+                      {exam.title}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 font-mono-oc text-[10px] text-[var(--text3)]">
+                    <span>
+                      {exam.date}
+                      {exam.time ? ` · ${exam.time}` : ''}
+                    </span>
+                    <span style={{ color }}>{subj?.name || '—'}</span>
+                  </div>
+                </div>
+                <ExamCountdown exam={exam} timezone={resolvedTimezone} />
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+});
 
 /**
  * Today's Overview ("Resumen de Hoy") — Primary Homepage for OVERCLOCK.
@@ -37,7 +128,6 @@ export default function HomePage() {
   const {
     hydrated,
     todayKey,
-    nowMs,
     data,
     telemetry,
     dailyOverview,
@@ -66,11 +156,6 @@ export default function HomePage() {
   const subjectById = useMemo(
     () => new Map(data.subjects.map((s) => [s.id, s])),
     [data.subjects],
-  );
-
-  const upcomingExams = useMemo(
-    () => (hydrated ? getUpcomingExams(data.exams, nowMs, resolvedTimezone).slice(0, 3) : []),
-    [hydrated, data.exams, nowMs, resolvedTimezone],
   );
 
   const handleApplyGoal = (minutes: number) => {
@@ -329,6 +414,7 @@ export default function HomePage() {
 
             <Link
               href="/telemetry"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 font-hud text-[11px] font-bold tracking-[1.5px] uppercase text-[var(--text2)] hover:text-[var(--accent)] transition-colors"
             >
               <Activity size={13} />
@@ -483,73 +569,13 @@ export default function HomePage() {
         </Panel>
       </div>
 
-      {/* Row 4: Upcoming Exams Strip */}
-      <section aria-label="Próximos exámenes">
-        <div className="flex items-center justify-between mb-2.5">
-          <div className="flex items-center gap-2 font-hud text-[11px] font-extrabold tracking-[2.5px] text-[var(--text2)] uppercase">
-            <span className="oc-pulse-red" />
-            PRÓXIMOS EXÁMENES
-          </div>
-          <Link href="/subjects" className="oc-btn oc-btn-ghost !text-[10px] !py-1 !px-2.5 !min-h-[28px]">
-            VER EN MATERIAS →
-          </Link>
-        </div>
-
-        {upcomingExams.length === 0 ? (
-          <div className="oc-panel text-center py-5 font-mono-oc text-[11px] text-[var(--text3)]">
-            Sin exámenes próximos —{' '}
-            <Link
-              href="/subjects"
-              className="text-[var(--accent)] hover:underline font-hud tracking-widest uppercase ml-1"
-            >
-              AGENDAR DESDE MATERIAS →
-            </Link>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {upcomingExams.map((exam) => {
-              const subj = exam.subjectId ? subjectById.get(exam.subjectId) : undefined;
-              const color = subj?.color || 'var(--accent)';
-              const status = resolveExamStatus(exam, nowMs, resolvedTimezone);
-              const targetHref = exam.subjectId
-                ? `/subjects?subject=${encodeURIComponent(exam.subjectId)}`
-                : '/subjects';
-              return (
-                <Link
-                  key={exam.id}
-                  href={targetHref}
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg2)] px-4 py-3 hover:border-[var(--border2)] transition-colors ${
-                    status === 'today-state' ? 'bg-[var(--amber-glow)]' : ''
-                  }`}
-                  style={{ borderLeft: `3px solid ${color}` }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                      <span
-                        className="inline-flex items-center px-2 py-0.5 rounded-full border font-hud text-[9px] font-extrabold tracking-[1.5px] uppercase"
-                        style={{ color, borderColor: `${color}55` }}
-                      >
-                        {exam.type}
-                      </span>
-                      <span className="font-hud text-[15px] font-extrabold text-[var(--text)] truncate">
-                        {exam.title}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 font-mono-oc text-[10px] text-[var(--text3)]">
-                      <span>
-                        {exam.date}
-                        {exam.time ? ` · ${exam.time}` : ''}
-                      </span>
-                      <span style={{ color }}>{subj?.name || '—'}</span>
-                    </div>
-                  </div>
-                  <ExamCountdown exam={exam} timezone={resolvedTimezone} />
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      {/* Row 4: Upcoming Exams Strip (isolated from Home KPIs/chart on 60s clock ticks) */}
+      <UpcomingExamsSection
+        hydrated={hydrated}
+        exams={data.exams}
+        subjectById={subjectById}
+        resolvedTimezone={resolvedTimezone}
+      />
     </div>
   );
 }

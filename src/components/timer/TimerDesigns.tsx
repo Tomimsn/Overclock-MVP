@@ -1486,7 +1486,7 @@ function HybridCockpitTimer(props: TimerViewProps) {
 }
 
 /** Dispatches to the user's selected Timer layout while sharing 100% identical Pomodoro state & controls. */
-export function TimerDisplayRenderer(props: TimerViewProps) {
+export const TimerDisplayRenderer = React.memo(function TimerDisplayRenderer(props: TimerViewProps) {
   switch (props.design) {
     case 'racing-gauge':
       return <RacingGaugeTimer {...props} />;
@@ -1502,4 +1502,4 @@ export function TimerDisplayRenderer(props: TimerViewProps) {
     default:
       return <TelemetryRingTimer {...props} />;
   }
-}
+});

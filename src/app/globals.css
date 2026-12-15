@@ -113,49 +113,38 @@ body[data-glow="off"] {
 
 @keyframes telemetryPulse {
   0% {
-    box-shadow: 0 0 0 0 var(--green);
-    opacity: 1;
+    transform: scale(1);
+    opacity: 0.75;
   }
   70% {
-    box-shadow: 0 0 0 6px rgba(0, 0, 0, 0);
-    opacity: 0.55;
+    transform: scale(2.8);
+    opacity: 0;
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
-    opacity: 1;
+    transform: scale(2.8);
+    opacity: 0;
   }
 }
 
 @keyframes examPulse {
   0%,
   100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+    transform: scale(1);
+    opacity: 0.7;
   }
   50% {
-    opacity: 0.6;
-    box-shadow: 0 0 0 5px rgba(239, 68, 68, 0);
-  }
-}
-
-@keyframes heroTimerBreathe {
-  0%,
-  100% {
-    filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.38));
-  }
-  50% {
-    filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.45))
-      drop-shadow(0 0 14px var(--accent-glow));
+    transform: scale(2.5);
+    opacity: 0;
   }
 }
 
 @keyframes pulseCycle {
   0%,
   100% {
-    box-shadow: 0 0 2px var(--accent);
+    opacity: 0.55;
   }
   50% {
-    box-shadow: 0 0 8px var(--accent);
+    opacity: 1;
   }
 }
 
@@ -175,6 +164,15 @@ body[data-glow="off"] {
   width: 100%;
   height: 100%;
   opacity: 0.55;
+  background-image: linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@media (max-width: 639px) {
+  .atm-grid {
+    background-size: 48px 48px;
+  }
 }
 
 .atm-particles {
@@ -733,23 +731,43 @@ input[type='range'].oc-range::-webkit-slider-thumb {
 }
 
 .oc-dot-live {
+  position: relative;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--green);
+}
+
+.oc-dot-live::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  will-change: transform, opacity;
   animation: telemetryPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 .oc-pulse-red {
+  position: relative;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--red);
+}
+
+.oc-pulse-red::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.65);
+  will-change: transform, opacity;
   animation: examPulse 2s ease-in-out infinite;
 }
 
 .oc-timer-svg {
-  animation: heroTimerBreathe 4s ease-in-out infinite;
+  filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.42)) drop-shadow(0 0 12px var(--accent-glow));
 }
 
 /* Custom scrollbar */

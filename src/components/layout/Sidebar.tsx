@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   BookOpen,
@@ -27,7 +27,20 @@ const NAV_ITEMS = [
 
 export const Sidebar = React.memo(function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const timerStatus = useTimerStatus();
+  const prefetchedRef = useRef<Set<string>>(new Set());
+
+  // Intent-based route prefetch (hover/focus) avoids firing 25+ RSC & JS chunk fetches
+  // on initial page load while keeping navigation transitions near-instant.
+  const prefetchRoute = useCallback(
+    (href: string) => {
+      if (href === pathname || prefetchedRef.current.has(href)) return;
+      prefetchedRef.current.add(href);
+      router.prefetch(href);
+    },
+    [pathname, router],
+  );
 
   return (
     <nav className="oc-sidebar" aria-label="Navegación principal">
@@ -49,6 +62,9 @@ export const Sidebar = React.memo(function Sidebar() {
             <Link
               key={href}
               href={href}
+              prefetch={false}
+              onMouseEnter={() => prefetchRoute(href)}
+              onFocus={() => prefetchRoute(href)}
               className={`oc-nav-btn ${active ? 'active' : ''}`}
               aria-current={active ? 'page' : undefined}
               aria-label={label}
@@ -76,6 +92,9 @@ export const Sidebar = React.memo(function Sidebar() {
         />
         <Link
           href="/settings"
+          prefetch={false}
+          onMouseEnter={() => prefetchRoute('/settings')}
+          onFocus={() => prefetchRoute('/settings')}
           className={`oc-nav-btn ${pathname === '/settings' ? 'active' : ''}`}
           aria-current={pathname === '/settings' ? 'page' : undefined}
           aria-label="CONFIGURACIÓN"

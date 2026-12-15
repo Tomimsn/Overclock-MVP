@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, PenLine, VolumeX } from 'lucide-react';
 import { TimerAudioPopover } from '@/components/timer/TimerAudioPopover';
 import { TimerDisplayRenderer } from '@/components/timer/TimerDesigns';
@@ -18,20 +18,27 @@ import {
   getPresetDurations,
 } from '@/domain/timer';
 import type { PresetId, TimerDesignId } from '@/domain/types';
-import { useOverclock } from '@/state/OverclockContext';
+import {
+  useAlarmPlaying,
+  useOverclockData,
+  useOverclockTimer,
+} from '@/state/OverclockContext';
 
 const PRESET_ORDER: PresetId[] = ['popular', 'medium', 'extended', 'custom'];
 
 export default function SessionPage() {
   const {
     hydrated,
-    nowMs,
     data,
     telemetry,
     dailyOverview,
-    timer,
-    alarmPlaying,
     stopAlarm,
+    updateSettings,
+    addDumpNote,
+    showToast,
+  } = useOverclockData();
+  const {
+    timer,
     sessionObjective,
     setSessionObjective,
     currentQuote,
@@ -41,22 +48,50 @@ export default function SessionPage() {
     abortMission,
     selectPreset,
     updateCustomDurations,
-    updateSettings,
-    addDumpNote,
-    showToast,
-  } = useOverclock();
+  } = useOverclockTimer();
+  const alarmPlaying = useAlarmPlaying();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [audioPopoverOpen, setAudioPopoverOpen] = useState(false);
   const [quickDumpOpen, setQuickDumpOpen] = useState(false);
   const [quickDumpText, setQuickDumpText] = useState('');
-  const [clockNowMs, setClockNowMs] = useState<number>(nowMs);
+  const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const timerRef = useRef(timer);
 
-  // Keep local wall-clock synced every second so paused/idle estimated completion time stays accurate
   useEffect(() => {
-    const id = setInterval(() => setClockNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
+    timerRef.current = timer;
+  }, [timer]);
+
+  // Sync wall-clock ONLY when the displayed HH:MM ETA or midnight-crossing label actually changes.
+  // Eliminates 60 unnecessary full-page SVG re-renders per minute while idle/paused and double-renders while running.
+  useEffect(() => {
+    const syncIfEtaChanged = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const now = Date.now();
+      setClockNowMs((prev) => {
+        const t = timerRef.current;
+        const prevEnd = getEstimatedCompletionMs(t, prev);
+        const nextEnd = getEstimatedCompletionMs(t, now);
+        if (
+          formatTime24h(prevEnd) === formatTime24h(nextEnd) &&
+          crossesMidnight(prev, prevEnd) === crossesMidnight(now, nextEnd)
+        ) {
+          return prev;
+        }
+        return now;
+      });
+    };
+    const id = setInterval(syncIfEtaChanged, 1000);
+    document.addEventListener('visibilitychange', syncIfEtaChanged);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', syncIfEtaChanged);
+    };
+  }, []);
+
+  const handleToggleAudioPopover = useCallback(() => {
+    setAudioPopoverOpen((o) => !o);
   }, []);
 
   useEffect(() => {
@@ -70,8 +105,14 @@ export default function SessionPage() {
     return () => document.removeEventListener('mousedown', onOutside);
   }, [menuOpen]);
 
-  const selectedSubject = data.subjects.find((s) => s.id === data.settings.lastSubject);
-  const durations = getPresetDurations(timer.preset, data.settings);
+  const selectedSubject = useMemo(
+    () => data.subjects.find((s) => s.id === data.settings.lastSubject),
+    [data.subjects, data.settings.lastSubject],
+  );
+  const durations = useMemo(
+    () => getPresetDurations(timer.preset, data.settings),
+    [timer.preset, data.settings],
+  );
   const selectedDesign: TimerDesignId = data.settings.timerDesign ?? DEFAULT_TIMER_DESIGN;
 
   const statusText =
@@ -333,7 +374,7 @@ export default function SessionPage() {
             nextDay={nextDay}
             anySoundEnabled={anySoundEnabled}
             audioPopoverOpen={audioPopoverOpen}
-            onToggleAudioPopover={() => setAudioPopoverOpen((o) => !o)}
+            onToggleAudioPopover={handleToggleAudioPopover}
             onStart={startTimer}
             onPause={pauseActiveTimer}
             onReset={resetCurrentPhase}

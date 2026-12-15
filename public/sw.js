@@ -1,5 +1,6 @@
-const CACHE_NAME = 'overclock-static-v1';
-const CORE_ASSETS = ['/', '/session', '/telemetry', '/subjects', '/dump', '/calendar', '/exams', '/settings', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'overclock-static-v2';
+// Precache only the core shell; additional routes and static chunks cache on demand via the fetch handler.
+const CORE_ASSETS = ['/', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

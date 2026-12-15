@@ -273,19 +273,40 @@ class YouTubeAdapter {
       const currentTime = Number(this.player.getCurrentTime?.() ?? 0);
       const duration = Number(this.player.getDuration?.() ?? 0);
       const nextVideoId = data?.video_id || this.snapshot.videoId;
+      const nextTitle = data?.title || this.snapshot.videoTitle;
+      const nextAuthor = data?.author || this.snapshot.videoAuthor;
+      const nextThumb = nextVideoId
+        ? `https://i.ytimg.com/vi/${encodeURIComponent(nextVideoId)}/hqdefault.jpg`
+        : this.snapshot.thumbnailUrl;
+      const nextIsPlaylist = playlistLength > 1 || this.snapshot.isPlaylist;
+      const nextTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
+      const nextDur = Number.isFinite(duration) ? Math.max(0, duration) : 0;
+      const prev = this.snapshot;
+
+      if (
+        prev.videoId === nextVideoId &&
+        prev.videoTitle === nextTitle &&
+        prev.videoAuthor === nextAuthor &&
+        prev.thumbnailUrl === nextThumb &&
+        prev.isPlaylist === nextIsPlaylist &&
+        prev.playlistLength === playlistLength &&
+        prev.playlistIndex === playlistIndex &&
+        Math.floor(prev.currentTimeSec) === Math.floor(nextTime) &&
+        Math.floor(prev.durationSec) === Math.floor(nextDur)
+      ) {
+        return;
+      }
 
       this.update({
         videoId: nextVideoId,
-        videoTitle: data?.title || this.snapshot.videoTitle,
-        videoAuthor: data?.author || this.snapshot.videoAuthor,
-        thumbnailUrl: nextVideoId
-          ? `https://i.ytimg.com/vi/${encodeURIComponent(nextVideoId)}/hqdefault.jpg`
-          : this.snapshot.thumbnailUrl,
-        isPlaylist: playlistLength > 1 || this.snapshot.isPlaylist,
+        videoTitle: nextTitle,
+        videoAuthor: nextAuthor,
+        thumbnailUrl: nextThumb,
+        isPlaylist: nextIsPlaylist,
         playlistLength,
         playlistIndex,
-        currentTimeSec: Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0,
-        durationSec: Number.isFinite(duration) ? Math.max(0, duration) : 0,
+        currentTimeSec: nextTime,
+        durationSec: nextDur,
       });
     } catch {
       // Ignore transient iframe read errors

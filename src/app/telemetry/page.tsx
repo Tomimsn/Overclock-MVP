@@ -15,8 +15,62 @@ import {
   resolveTheme,
 } from '@/domain/constants';
 import { formatDuration, parseDateKey, type TelemetryRangeId } from '@/domain/dates';
-import { deriveRangeTelemetry, deriveRecentDays } from '@/domain/stats';
+import { deriveRangeTelemetry, deriveRecentDays, type DailyPoint } from '@/domain/stats';
 import { useOverclockData } from '@/state/OverclockContext';
+
+const TelemetryHeatmap = React.memo(function TelemetryHeatmap({
+  cells,
+  maxVal,
+  rgb,
+  isLight,
+  activeDaysTotal,
+}: {
+  cells: DailyPoint[];
+  maxVal: number;
+  rgb: readonly [number, number, number];
+  isLight: boolean;
+  activeDaysTotal: number;
+}) {
+  const [r, g, b] = rgb;
+  const emptyBg = isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.03)';
+
+  return (
+    <Panel
+      title="MAPA DE CALOR — ÚLTIMAS 52 SEMANAS"
+      action={
+        <span className="font-mono-oc text-[10px] text-[var(--text3)]">
+          {activeDaysTotal} días activos históricos
+        </span>
+      }
+    >
+      <div className="overflow-x-auto pb-1">
+        <div className="min-w-[700px]">
+          <div
+            className="grid gap-[3px]"
+            style={{ gridTemplateColumns: 'repeat(52, minmax(0, 1fr))' }}
+          >
+            {cells.map((cell) => {
+              const intensity = cell.minutes > 0 ? Math.max(0.2, cell.minutes / maxVal) : 0;
+              return (
+                <div
+                  key={cell.dateKey}
+                  className="w-full aspect-square rounded-[3px] border border-[var(--border)] hover:border-[var(--accent)] transition-transform hover:scale-125 cursor-default"
+                  style={{
+                    backgroundColor:
+                      cell.minutes > 0
+                        ? `rgba(${r}, ${g}, ${b}, ${intensity.toFixed(2)})`
+                        : emptyBg,
+                  }}
+                  title={`${cell.dateKey}: ${formatDuration(cell.minutes)}`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+});
 
 const RANGE_OPTIONS: { id: TelemetryRangeId; label: string }[] = [
   { id: 'today', label: 'HOY' },
@@ -65,7 +119,6 @@ export default function TelemetryPage() {
     [heatmapCells],
   );
 
-  const [r, g, b] = theme.rgb;
   const cmp = rangeStats.comparison;
 
   const comparisonText = useMemo(() => {
@@ -414,44 +467,14 @@ export default function TelemetryPage() {
         </Panel>
       </div>
 
-      {/* 52-Week Historical Heatmap (independent of selected period) */}
-      <Panel
-        title="MAPA DE CALOR — ÚLTIMAS 52 SEMANAS"
-        action={
-          <span className="font-mono-oc text-[10px] text-[var(--text3)]">
-            {telemetry.activeDaysTotal} días activos históricos
-          </span>
-        }
-      >
-        <div className="overflow-x-auto pb-1">
-          <div className="min-w-[700px]">
-            <div
-              className="grid gap-[3px]"
-              style={{ gridTemplateColumns: 'repeat(52, minmax(0, 1fr))' }}
-            >
-              {heatmapCells.map((cell) => {
-                const intensity =
-                  cell.minutes > 0 ? Math.max(0.2, cell.minutes / maxHeatVal) : 0;
-                return (
-                  <div
-                    key={cell.dateKey}
-                    className="w-full aspect-square rounded-[3px] border border-[var(--border)] hover:border-[var(--accent)] transition-transform hover:scale-125 cursor-default"
-                    style={{
-                      backgroundColor:
-                        cell.minutes > 0
-                          ? `rgba(${r}, ${g}, ${b}, ${intensity.toFixed(2)})`
-                          : theme.scheme === 'light'
-                            ? 'rgba(15, 23, 42, 0.06)'
-                            : 'rgba(255, 255, 255, 0.03)',
-                    }}
-                    title={`${cell.dateKey}: ${formatDuration(cell.minutes)}`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </Panel>
+      {/* 52-Week Historical Heatmap (memoized independently of selected period) */}
+      <TelemetryHeatmap
+        cells={heatmapCells}
+        maxVal={maxHeatVal}
+        rgb={theme.rgb}
+        isLight={theme.scheme === 'light'}
+        activeDaysTotal={telemetry.activeDaysTotal}
+      />
     </div>
   );
 }

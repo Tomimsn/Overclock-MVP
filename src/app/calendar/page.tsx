@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { HudHeader, Panel, StatCard } from '@/components/ui/Primitives';
 import { MONTH_NAMES } from '@/domain/constants';
 import { formatDuration, pad2, sessionDayKey, toDateKey } from '@/domain/dates';
-import { filterSessionsByMonth } from '@/domain/stats';
 import type { Session } from '@/domain/types';
 import { useOverclockData } from '@/state/OverclockContext';
 
@@ -24,32 +23,37 @@ export default function CalendarPage() {
     [data.subjects],
   );
 
-  // Fixes BUG-03: uses local date keys rather than UTC new Date("YYYY-MM-DD")
-  const monthSessions = useMemo(
-    () => filterSessionsByMonth(data.sessions, cursor.year, cursor.month),
-    [data.sessions, cursor.year, cursor.month],
-  );
-
-  const monthTotalMins = useMemo(
-    () => monthSessions.reduce((a, s) => a + s.minutes, 0),
-    [monthSessions],
-  );
-
-  const activeDaysInMonth = useMemo(
-    () => new Set(monthSessions.map((s) => sessionDayKey(s))).size,
-    [monthSessions],
-  );
-
+  // Single-pass day index (with pre-summed minutes) avoids 3 full-history scans + per-cell reduce
   const sessionsByDay = useMemo(() => {
-    const map = new Map<string, Session[]>();
-    for (const s of data.sessions) {
+    const map = new Map<string, { sessions: Session[]; totalMinutes: number }>();
+    for (let i = 0; i < data.sessions.length; i++) {
+      const s = data.sessions[i];
       const key = sessionDayKey(s);
-      const list = map.get(key) ?? [];
-      list.push(s);
-      map.set(key, list);
+      const entry = map.get(key);
+      if (entry) {
+        entry.sessions.push(s);
+        entry.totalMinutes += s.minutes;
+      } else {
+        map.set(key, { sessions: [s], totalMinutes: s.minutes });
+      }
     }
     return map;
   }, [data.sessions]);
+
+  const monthStats = useMemo(() => {
+    const prefix = `${cursor.year}-${pad2(cursor.month + 1)}-`;
+    let sessionCount = 0;
+    let totalMinutes = 0;
+    let activeDays = 0;
+    for (const [dayKey, entry] of sessionsByDay.entries()) {
+      if (dayKey.startsWith(prefix)) {
+        sessionCount += entry.sessions.length;
+        totalMinutes += entry.totalMinutes;
+        if (entry.sessions.length > 0) activeDays += 1;
+      }
+    }
+    return { sessionCount, totalMinutes, activeDays };
+  }, [sessionsByDay, cursor.year, cursor.month]);
 
   const cells = useMemo(() => {
     const first = new Date(cursor.year, cursor.month, 1);
@@ -91,7 +95,7 @@ export default function CalendarPage() {
     });
   };
 
-  const selectedDaySessions = selectedDay ? (sessionsByDay.get(selectedDay) ?? []) : [];
+  const selectedDaySessions = selectedDay ? (sessionsByDay.get(selectedDay)?.sessions ?? []) : [];
 
   return (
     <div className="max-w-[1160px] mx-auto">
@@ -125,9 +129,9 @@ export default function CalendarPage() {
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-5">
-        <StatCard value={monthSessions.length} label="SESIONES ESTE MES" />
-        <StatCard value={formatDuration(monthTotalMins, true)} label="TIEMPO ESTE MES" />
-        <StatCard value={activeDaysInMonth} label="DÍAS ACTIVOS" />
+        <StatCard value={monthStats.sessionCount} label="SESIONES ESTE MES" />
+        <StatCard value={formatDuration(monthStats.totalMinutes, true)} label="TIEMPO ESTE MES" />
+        <StatCard value={monthStats.activeDays} label="DÍAS ACTIVOS" />
         <StatCard value={telemetry.streaks.currentStreak} label="RACHA ACTUAL" />
       </div>
 
@@ -145,11 +149,11 @@ export default function CalendarPage() {
 
         <div className="grid grid-cols-7 gap-1">
           {cells.map((cell) => {
-            const daySess = sessionsByDay.get(cell.key) ?? [];
-            const hasSession = daySess.length > 0;
+            const entry = sessionsByDay.get(cell.key);
+            const hasSession = Boolean(entry && entry.sessions.length > 0);
             const isToday = cell.key === todayKey;
             const isSelected = cell.key === selectedDay;
-            const dayMins = daySess.reduce((a, s) => a + s.minutes, 0);
+            const dayMins = entry?.totalMinutes ?? 0;
 
             return (
               <button

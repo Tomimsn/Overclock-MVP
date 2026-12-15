@@ -401,31 +401,207 @@ export interface DerivedTelemetry {
   subjectDistribution: SubjectDistributionSlice[];
 }
 
-/** Full telemetry snapshot derived cleanly from sessions & subjects. */
+/** Computes streak info directly from a pre-collected set of active `YYYY-MM-DD` keys. */
+function deriveStreaksFromDays(
+  dayKeysSet: Set<string>,
+  referenceDate: Date = new Date(),
+  timeZone?: string,
+): StreakInfo {
+  if (dayKeysSet.size === 0) {
+    return { currentStreak: 0, longestStreak: 0, lastStudyDate: '' };
+  }
+  const uniqueDays = Array.from(dayKeysSet).sort();
+
+  let longest = 1;
+  let run = 1;
+  for (let i = 1; i < uniqueDays.length; i++) {
+    const diff = dayDiff(uniqueDays[i - 1], uniqueDays[i]);
+    if (diff === 1) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else if (diff > 1) {
+      run = 1;
+    }
+  }
+
+  const lastStudyDate = uniqueDays[uniqueDays.length - 1];
+  const todayKey = toDateKey(referenceDate, timeZone);
+  const gapFromToday = dayDiff(lastStudyDate, todayKey);
+
+  // Active streak if last study was today (0) or yesterday (1) (or future clock skew < 0)
+  const currentStreak = gapFromToday <= 1 ? run : 0;
+
+  return {
+    currentStreak,
+    longestStreak: longest,
+    lastStudyDate,
+  };
+}
+
+/**
+ * Full telemetry snapshot derived cleanly from sessions & subjects in a SINGLE pass.
+ * Computes `sessionDayKey` once per session instead of scanning `sessions[]` 6 separate times.
+ */
 export function deriveAllStats(
   sessions: Session[],
   subjects: Subject[],
   referenceDate: Date = new Date(),
   timeZone?: string,
 ): DerivedTelemetry {
+  const weekRange = getCalendarWeekRange(referenceDate, timeZone);
+  const weekIndexByKey = new Map<string, number>();
+  for (let i = 0; i < weekRange.dayKeys.length; i++) {
+    weekIndexByKey.set(weekRange.dayKeys[i], i);
+  }
+
+  const subjectById = new Map<string, Subject>();
+  for (let i = 0; i < subjects.length; i++) {
+    subjectById.set(subjects[i].id, subjects[i]);
+  }
+
   let totalMinutes = 0;
   let totalSessions = 0;
+  const heatmap: Record<string, number> = {};
+  const uniqueDaySet = new Set<string>();
+  const weekDays = [0, 0, 0, 0, 0, 0, 0];
+  let weekMinutes = 0;
+  let weekSessions = 0;
 
-  for (const s of sessions) {
+  const subjectAcc: Record<string, { totalMinutes: number; sessions: number }> = {};
+  const distBuckets = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      color: string;
+      icon: string;
+      minutes: number;
+      sessions: number;
+      isUnassigned: boolean;
+      isOrphaned: boolean;
+    }
+  >();
+
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i];
     if (!Number.isFinite(s.minutes) || s.minutes <= 0) continue;
+
     totalMinutes += s.minutes;
     totalSessions += 1;
+
+    // 1. Calendar day attribution (computed ONCE per session)
+    const dayKey = sessionDayKey(s, timeZone);
+    heatmap[dayKey] = (heatmap[dayKey] || 0) + s.minutes;
+    uniqueDaySet.add(dayKey);
+
+    const weekIdx = weekIndexByKey.get(dayKey);
+    if (weekIdx !== undefined) {
+      weekDays[weekIdx] += s.minutes;
+      weekMinutes += s.minutes;
+      weekSessions += 1;
+    }
+
+    // 2. Per-subject stats
+    const rawKey = s.subject || '';
+    const existingSubjAcc = subjectAcc[rawKey];
+    if (existingSubjAcc) {
+      existingSubjAcc.totalMinutes += s.minutes;
+      existingSubjAcc.sessions += 1;
+    } else {
+      subjectAcc[rawKey] = { totalMinutes: s.minutes, sessions: 1 };
+    }
+
+    // 3. Subject distribution slices
+    const trimmedId = rawKey.trim();
+    if (!trimmedId) {
+      const b = distBuckets.get('__unassigned__');
+      if (b) {
+        b.minutes += s.minutes;
+        b.sessions += 1;
+      } else {
+        distBuckets.set('__unassigned__', {
+          id: '__unassigned__',
+          name: 'Sin materia',
+          color: NEUTRAL_COLOR,
+          icon: '📌',
+          minutes: s.minutes,
+          sessions: 1,
+          isUnassigned: true,
+          isOrphaned: false,
+        });
+      }
+    } else {
+      const subj = subjectById.get(trimmedId);
+      if (subj) {
+        const b = distBuckets.get(subj.id);
+        if (b) {
+          b.minutes += s.minutes;
+          b.sessions += 1;
+        } else {
+          distBuckets.set(subj.id, {
+            id: subj.id,
+            name: subj.name,
+            color: subj.color,
+            icon: subj.icon,
+            minutes: s.minutes,
+            sessions: 1,
+            isUnassigned: false,
+            isOrphaned: false,
+          });
+        }
+      } else {
+        const b = distBuckets.get('__deleted__');
+        if (b) {
+          b.minutes += s.minutes;
+          b.sessions += 1;
+        } else {
+          distBuckets.set('__deleted__', {
+            id: '__deleted__',
+            name: 'Materia eliminada',
+            color: DELETED_SUBJECT_COLOR,
+            icon: '🗂️',
+            minutes: s.minutes,
+            sessions: 1,
+            isUnassigned: false,
+            isOrphaned: true,
+          });
+        }
+      }
+    }
   }
 
   const avgSessionMinutes = totalSessions > 0 ? Math.round(totalMinutes / totalSessions) : 0;
   const completedCycles = Math.floor(totalSessions / 4);
-  const heatmap = deriveHeatmap(sessions, timeZone);
-  const activeDaysTotal = Object.values(heatmap).filter((v) => v > 0).length;
-  const weekly = deriveWeeklyBreakdown(sessions, referenceDate, timeZone);
-  const streaks = deriveStreaks(sessions, referenceDate, timeZone);
+  const activeDaysTotal = uniqueDaySet.size;
+  const weekly: WeeklyBreakdown = {
+    days: weekDays,
+    dayKeys: weekRange.dayKeys,
+    startKey: weekRange.startKey,
+    endKey: weekRange.endKey,
+    totalMinutes: weekMinutes,
+    sessionCount: weekSessions,
+  };
+  const streaks = deriveStreaksFromDays(uniqueDaySet, referenceDate, timeZone);
   const progression = deriveProgression(totalMinutes, totalSessions);
-  const subjectStats = deriveSubjectStatsMap(sessions);
-  const subjectDistribution = deriveSubjectDistribution(sessions, subjects);
+
+  const subjectStats: Record<string, SubjectStats> = {};
+  for (const [k, v] of Object.entries(subjectAcc)) {
+    subjectStats[k] = {
+      totalMinutes: v.totalMinutes,
+      sessions: v.sessions,
+      avgMinutes: v.sessions > 0 ? Math.round(v.totalMinutes / v.sessions) : 0,
+    };
+  }
+
+  const subjectDistribution: SubjectDistributionSlice[] =
+    totalMinutes <= 0
+      ? []
+      : Array.from(distBuckets.values())
+          .sort((a, b) => b.minutes - a.minutes)
+          .map((b) => ({
+            ...b,
+            percentage: (b.minutes / totalMinutes) * 100,
+          }));
 
   return {
     totalMinutes,

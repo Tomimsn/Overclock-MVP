@@ -15,7 +15,10 @@ interface Particle {
   maxLife: number;
 }
 
-const PARTICLE_COUNT = 28;
+const PARTICLE_COUNT = 26;
+// 24 FPS keeps subtle sub-pixel dust motion visually identical while cutting continuous
+// full-viewport canvas clears & GPU compositing wakeups by ~60%.
+const TARGET_FRAME_MS = 1000 / 24;
 
 function makeParticle(w: number, h: number): Particle {
   return {
@@ -33,64 +36,19 @@ function makeParticle(w: number, h: number): Particle {
 /**
  * Lightweight Structural Visual Engine:
  * - Zero full-screen color fog/tint overlays or red/hue screen filters
- * - Neutral architectural telemetry grid (theme-scheme aware, never tints content)
- * - Subtle optional dust particles (paused when hidden, disabled on mobile / reduced motion)
- * - Subscribes only to `useOverclockData` so timer ticks never trigger re-renders
+ * - Pure CSS architectural telemetry grid (zero 8MB canvas texture, zero resize JS redraws)
+ * - Subtle optional dust particles throttled to 24fps with delta-time compensation
+ *   (paused when hidden, disabled on mobile / reduced motion)
+ * - Subscribes only to `useOverclockData` so timer ticks, toasts, and clock updates never re-render it
  */
 export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
-  const { data } = useOverclockData();
-  const gridRef = useRef<HTMLCanvasElement | null>(null);
+  const { data, customThemes } = useOverclockData();
   const particlesRef = useRef<HTMLCanvasElement | null>(null);
 
-  const theme = resolveTheme(data.settings.theme);
-  const gridColor = theme.tokens.gridLine;
-  const particleColor = theme.scheme === 'light' ? 'rgba(15, 23, 42, 0.32)' : 'rgba(255, 255, 255, 0.36)';
+  const theme = resolveTheme(data.settings.theme, customThemes);
+  const particleColor =
+    theme.scheme === 'light' ? 'rgba(15, 23, 42, 0.32)' : 'rgba(255, 255, 255, 0.36)';
   const animationsEnabled = data.settings.animations;
-
-  // Draw crisp neutral architectural grid (debounced resize via rAF)
-  useEffect(() => {
-    let resizeRaf: number | null = null;
-
-    const drawGrid = () => {
-      const canvas = gridRef.current;
-      if (!canvas) return;
-      const w = (canvas.width = window.innerWidth);
-      const h = (canvas.height = window.innerHeight);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = gridColor;
-      ctx.lineWidth = 1;
-
-      const step = w < 640 ? 48 : 64;
-      ctx.beginPath();
-      for (let x = step; x < w; x += step) {
-        ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, h);
-      }
-      for (let y = step; y < h; y += step) {
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(w, y + 0.5);
-      }
-      ctx.stroke();
-    };
-
-    const scheduleDraw = () => {
-      if (resizeRaf !== null) return;
-      resizeRaf = requestAnimationFrame(() => {
-        resizeRaf = null;
-        drawGrid();
-      });
-    };
-
-    drawGrid();
-    window.addEventListener('resize', scheduleDraw, { passive: true });
-    return () => {
-      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
-      window.removeEventListener('resize', scheduleDraw);
-    };
-  }, [gridColor]);
 
   // Lightweight neutral ambient particles (skipped on small screens or reduced motion)
   useEffect(() => {
@@ -106,7 +64,7 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
     let w = (canvas.width = window.innerWidth);
     let h = (canvas.height = window.innerHeight);
 
-    if (!animationsEnabled || prefersReduced || w < 640) {
+    if (!animationsEnabled || prefersReduced) {
       ctx.clearRect(0, 0, w, h);
       return;
     }
@@ -124,18 +82,29 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
 
     let rafId: number | null = null;
     let resizeRaf: number | null = null;
-    let running = !document.hidden;
+    let running = !document.hidden && w >= 640;
+    let lastDrawTime = 0;
 
-    const frame = () => {
+    const frame = (now: number) => {
       if (!running) return;
+      rafId = requestAnimationFrame(frame);
+
+      if (lastDrawTime > 0 && now - lastDrawTime < TARGET_FRAME_MS) {
+        return;
+      }
+      // Normalize velocity to original 60fps baseline regardless of frame throttle
+      const dtScale =
+        lastDrawTime > 0 ? Math.min(4, (now - lastDrawTime) / 16.6667) : 1;
+      lastDrawTime = now;
+
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = particleColor;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
-        p.life += 1;
-        p.x += p.vx;
-        p.y += p.vy;
+        p.life += dtScale;
+        p.x += p.vx * dtScale;
+        p.y += p.vy * dtScale;
 
         if (p.life > p.maxLife || p.y < -8 || p.x < -8 || p.x > w + 8) {
           particles[i] = makeParticle(w, h);
@@ -152,7 +121,20 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-      rafId = requestAnimationFrame(frame);
+    };
+
+    const startLoop = () => {
+      if (running && rafId === null) {
+        lastDrawTime = 0;
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+
+    const stopLoop = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
     };
 
     const onResize = () => {
@@ -163,29 +145,31 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
         h = canvas.height = window.innerHeight;
         if (w < 640) {
           running = false;
-          if (rafId !== null) {
-            cancelAnimationFrame(rafId);
-            rafId = null;
-          }
+          stopLoop();
           ctx.clearRect(0, 0, w, h);
           return;
         }
         init();
+        if (!document.hidden && !running) {
+          running = true;
+          startLoop();
+        }
       });
     };
 
     const onVisibility = () => {
-      running = !document.hidden;
-      if (running && rafId === null) {
-        rafId = requestAnimationFrame(frame);
-      } else if (!running && rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+      running = !document.hidden && w >= 640;
+      if (running) {
+        startLoop();
+      } else {
+        stopLoop();
       }
     };
 
     if (running) {
-      rafId = requestAnimationFrame(frame);
+      startLoop();
+    } else {
+      ctx.clearRect(0, 0, w, h);
     }
 
     window.addEventListener('resize', onResize, { passive: true });
@@ -193,7 +177,7 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
 
     return () => {
       running = false;
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      stopLoop();
       if (resizeRaf !== null) cancelAnimationFrame(resizeRaf);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -202,7 +186,7 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
 
   return (
     <div className="atm-root" aria-hidden="true">
-      <canvas className="atm-grid" ref={gridRef} />
+      <div className="atm-grid" />
       <canvas className="atm-particles" ref={particlesRef} />
     </div>
   );

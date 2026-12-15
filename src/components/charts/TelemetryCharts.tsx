@@ -159,7 +159,7 @@ export const SubjectDistributionChart = React.memo(function SubjectDistributionC
         responsive: true,
         maintainAspectRatio: false,
         cutout: variant === 'doughnut' ? '68%' : '0%',
-        animation: animations ? { duration: 550, easing: 'easeOutQuart' } : false,
+        animation: animations ? { duration: 300, easing: 'easeOutQuart' } : false,
         plugins: {
           legend: { display: false },
           tooltip: tooltipOpts,
@@ -284,7 +284,7 @@ export const WeeklyFocusBarChart = React.memo(function WeeklyFocusBarChart({
     const nextOptions: ChartConfiguration<'bar'>['options'] = {
       responsive: true,
       maintainAspectRatio: false,
-      animation: animations ? { duration: 550, easing: 'easeOutQuart' } : false,
+      animation: animations ? { duration: 300, easing: 'easeOutQuart' } : false,
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -393,7 +393,7 @@ export const DailyTrendLineChart = React.memo(function DailyTrendLineChart({
     const nextOptions: ChartConfiguration<'line'>['options'] = {
       responsive: true,
       maintainAspectRatio: false,
-      animation: animations ? { duration: 550, easing: 'easeOutQuart' } : false,
+      animation: animations ? { duration: 300, easing: 'easeOutQuart' } : false,
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -499,7 +499,7 @@ export const SessionsBySubjectChart = React.memo(function SessionsBySubjectChart
       responsive: true,
       maintainAspectRatio: false,
       indexAxis: 'y',
-      animation: animations ? { duration: 550, easing: 'easeOutQuart' } : false,
+      animation: animations ? { duration: 300, easing: 'easeOutQuart' } : false,
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -638,7 +638,7 @@ export const PeriodActivityBarChart = React.memo(function PeriodActivityBarChart
     const nextOptions: ChartConfiguration<'bar'>['options'] = {
       responsive: true,
       maintainAspectRatio: false,
-      animation: animations ? { duration: 450, easing: 'easeOutQuart' } : false,
+      animation: animations ? { duration: 300, easing: 'easeOutQuart' } : false,
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -794,7 +794,7 @@ export const ProductivityTrendChart = React.memo(function ProductivityTrendChart
     const nextOptions: ChartConfiguration<'line'>['options'] = {
       responsive: true,
       maintainAspectRatio: false,
-      animation: animations ? { duration: 450, easing: 'easeOutQuart' } : false,
+      animation: animations ? { duration: 300, easing: 'easeOutQuart' } : false,
       plugins: {
         legend: { display: false },
         tooltip: {

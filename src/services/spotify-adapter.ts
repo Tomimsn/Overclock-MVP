@@ -233,10 +233,22 @@ class SpotifyAdapter {
             if (!d) return;
             const durationSec = Number.isFinite(d.duration) ? Math.max(0, (d.duration ?? 0) / 1000) : 0;
             const currentTimeSec = Number.isFinite(d.position) ? Math.max(0, (d.position ?? 0) / 1000) : 0;
+            const nextPlaying = !d.isPaused;
+            const nextBuffering = Boolean(d.isBuffering);
+            const prev = this.snapshot;
+            if (
+              prev.isReady &&
+              prev.isPlaying === nextPlaying &&
+              prev.isBuffering === nextBuffering &&
+              Math.floor(prev.currentTimeSec) === Math.floor(currentTimeSec) &&
+              Math.floor(prev.durationSec) === Math.floor(durationSec)
+            ) {
+              return;
+            }
             this.update({
               isReady: true,
-              isPlaying: !d.isPaused,
-              isBuffering: Boolean(d.isBuffering),
+              isPlaying: nextPlaying,
+              isBuffering: nextBuffering,
               currentTimeSec,
               durationSec,
             });

@@ -94,13 +94,11 @@ export interface BackgroundActionResult {
 export interface OverclockDataContextValue {
   hydrated: boolean;
   todayKey: string;
-  nowMs: number;
   data: AppData;
   telemetry: DerivedTelemetry;
   dailyOverview: DailyOverviewStats;
   resolvedTimezone: string;
-  // Toast
-  toastMessage: string | null;
+  // Toast action (referentially stable; toast display state lives in ToastStateContext)
   showToast: (msg: string) => void;
   // Backgrounds
   customBackgrounds: CustomBackgroundMeta[];
@@ -146,7 +144,6 @@ export interface OverclockDataContextValue {
   deleteCustomTheme: (id: string) => void;
   addCustomQuote: (text: string) => void;
   deleteCustomQuote: (index: number) => void;
-  alarmPlaying: boolean;
   stopAlarm: () => void;
   previewStartSound: (id?: StartSoundId) => void;
   previewCompletionSound: (id?: CompletionSoundId) => void;
@@ -183,11 +180,20 @@ export interface OverclockTimerContextValue {
   }) => void;
 }
 
-export type OverclockContextValue = OverclockDataContextValue & OverclockTimerContextValue;
+export type OverclockContextValue = OverclockDataContextValue &
+  OverclockTimerContextValue & {
+    nowMs: number;
+    toastMessage: string | null;
+    alarmPlaying: boolean;
+  };
 
 const OverclockDataContext = createContext<OverclockDataContextValue | null>(null);
 const OverclockTimerContext = createContext<OverclockTimerContextValue | null>(null);
 const TimerStatusContext = createContext<TimerState['status']>('idle');
+const ToastStateContext = createContext<string | null>(null);
+const ToastActionContext = createContext<(msg: string) => void>(() => {});
+const OverclockClockContext = createContext<number>(Date.now());
+const AlarmStateContext = createContext<boolean>(false);
 
 function dateFromKey(dateKey: string): Date {
   const p = parseDateKey(dateKey);
@@ -329,20 +335,22 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrated, customBackgrounds]);
 
-  // Check for local calendar midnight rollover once per minute.
-  // Only updates `todayKey` when the actual date changes (at most once every 24h),
-  // preventing redundant full-history recalculations every minute.
+  // Check for local calendar midnight rollover once per minute + sync immediately on tab focus.
+  // `nowMs` lives in its own `OverclockClockContext` so 60s updates only notify exam-status views.
   useEffect(() => {
-    const id = setInterval(() => {
+    const syncClock = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       const now = new Date();
       const nextKey = toDateKey(now);
       setTodayKey((prev) => (prev === nextKey ? prev : nextKey));
-      // Keep `nowMs` refreshed every minute only when tab is visible for exam status boundaries
-      if (!document.hidden) {
-        setNowMs(now.getTime());
-      }
-    }, 60_000);
-    return () => clearInterval(id);
+      setNowMs(now.getTime());
+    };
+    const id = setInterval(syncClock, 60_000);
+    document.addEventListener('visibilitychange', syncClock);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', syncClock);
+    };
   }, []);
 
   const resolvedTimezone = useMemo(
@@ -550,10 +558,10 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     [showToast],
   );
 
-  // Helper to evaluate and persist newly unlocked achievements
+  // Helper to evaluate and persist newly unlocked achievements (reuses precomputed telemetry when available)
   const checkAndPersistAchievements = useCallback(
-    (nextData: AppData) => {
-      const derived = deriveAllStats(nextData.sessions, nextData.subjects);
+    (nextData: AppData, precomputed?: DerivedTelemetry) => {
+      const derived = precomputed ?? deriveAllStats(nextData.sessions, nextData.subjects);
       const evalRes = evaluateAchievements(
         {
           totalSessions: derived.totalSessions,
@@ -683,8 +691,9 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       setTodayKey((prev) => (prev === dayKey ? prev : dayKey));
       setData((prev) => {
         const nextSessions = [...prev.sessions, newSession];
-        getBrowserRepository().saveSessions(nextSessions, prev.subjects);
-        return checkAndPersistAchievements({ ...prev, sessions: nextSessions });
+        const derived = deriveAllStats(nextSessions, prev.subjects);
+        getBrowserRepository().saveSessions(nextSessions, prev.subjects, derived);
+        return checkAndPersistAchievements({ ...prev, sessions: nextSessions }, derived);
       });
     },
     [checkAndPersistAchievements],
@@ -1344,12 +1353,10 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     () => ({
       hydrated,
       todayKey,
-      nowMs,
       data,
       telemetry,
       dailyOverview,
       resolvedTimezone,
-      toastMessage,
       showToast,
       customBackgrounds,
       resolvedBgUrls,
@@ -1383,7 +1390,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       deleteCustomTheme,
       addCustomQuote,
       deleteCustomQuote,
-      alarmPlaying,
       stopAlarm,
       previewStartSound,
       previewCompletionSound,
@@ -1396,12 +1402,10 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     [
       hydrated,
       todayKey,
-      nowMs,
       data,
       telemetry,
       dailyOverview,
       resolvedTimezone,
-      toastMessage,
       showToast,
       customBackgrounds,
       resolvedBgUrls,
@@ -1435,7 +1439,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       deleteCustomTheme,
       addCustomQuote,
       deleteCustomQuote,
-      alarmPlaying,
       stopAlarm,
       previewStartSound,
       previewCompletionSound,
@@ -1476,23 +1479,51 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <OverclockDataContext.Provider value={dataValue}>
-      <TimerStatusContext.Provider value={timer.status}>
-        <OverclockTimerContext.Provider value={timerValue}>
-          {children}
-        </OverclockTimerContext.Provider>
-      </TimerStatusContext.Provider>
-    </OverclockDataContext.Provider>
+    <ToastActionContext.Provider value={showToast}>
+      <ToastStateContext.Provider value={toastMessage}>
+        <AlarmStateContext.Provider value={alarmPlaying}>
+          <OverclockClockContext.Provider value={nowMs}>
+            <OverclockDataContext.Provider value={dataValue}>
+              <TimerStatusContext.Provider value={timer.status}>
+                <OverclockTimerContext.Provider value={timerValue}>
+                  {children}
+                </OverclockTimerContext.Provider>
+              </TimerStatusContext.Provider>
+            </OverclockDataContext.Provider>
+          </OverclockClockContext.Provider>
+        </AlarmStateContext.Provider>
+      </ToastStateContext.Provider>
+    </ToastActionContext.Provider>
   );
 }
 
-/** Subscribe only to persistent data, telemetry, daily overview, and settings (isolated from timer ticks). */
+/** Subscribe only to persistent data, telemetry, daily overview, and settings (isolated from timer ticks, toasts, alarm, and minute clock). */
 export function useOverclockData(): OverclockDataContextValue {
   const ctx = useContext(OverclockDataContext);
   if (!ctx) {
     throw new Error('useOverclockData must be used within an OverclockProvider');
   }
   return ctx;
+}
+
+/** Subscribe ONLY to active toast message (used by AppShell ToastHost so toasts never re-render pages). */
+export function useToastMessage(): string | null {
+  return useContext(ToastStateContext);
+}
+
+/** Referentially stable toast trigger that never causes subscriber re-renders. */
+export function useToastAction(): (msg: string) => void {
+  return useContext(ToastActionContext);
+}
+
+/** Subscribe ONLY to minute-level clock ticks (used by exam status lists). */
+export function useOverclockClock(): number {
+  return useContext(OverclockClockContext);
+}
+
+/** Subscribe ONLY to alarm active state (`true | false`), keeping MusicProvider isolated from unrelated data updates. */
+export function useAlarmPlaying(): boolean {
+  return useContext(AlarmStateContext);
 }
 
 /** Subscribe only to timer status transitions (`idle | running | paused`), ignoring per-second countdown ticks. */
@@ -1513,5 +1544,11 @@ export function useOverclockTimer(): OverclockTimerContextValue {
 export function useOverclock(): OverclockContextValue {
   const data = useOverclockData();
   const timer = useOverclockTimer();
-  return useMemo(() => ({ ...data, ...timer }), [data, timer]);
+  const nowMs = useOverclockClock();
+  const toastMessage = useToastMessage();
+  const alarmPlaying = useAlarmPlaying();
+  return useMemo(
+    () => ({ ...data, ...timer, nowMs, toastMessage, alarmPlaying }),
+    [data, timer, nowMs, toastMessage, alarmPlaying],
+  );
 }

@@ -13,12 +13,12 @@ import { useOverclockData } from '@/state/OverclockContext';
  *   theme-scheme readability scrim (`var(--bg-scrim)`) so photos keep true colors
  */
 export const BackgroundLayer = React.memo(function BackgroundLayer() {
-  const { activeBackground, reportBackgroundError } = useOverclockData();
+  const { hydrated, activeBackground, reportBackgroundError } = useOverclockData();
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const imageUrl = activeBackground.url;
-  const isNone = activeBackground.id === 'none';
+  const isNone = !hydrated || activeBackground.id === 'none';
 
   useEffect(() => {
     if (!imageUrl || isNone) return;

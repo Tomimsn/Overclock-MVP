@@ -10,7 +10,7 @@ import {
   START_SOUNDS,
 } from '@/domain/constants';
 import type { CompletionSoundId, StartSoundId } from '@/domain/types';
-import { useOverclock } from '@/state/OverclockContext';
+import { useAlarmPlaying, useOverclockData } from '@/state/OverclockContext';
 
 /**
  * Quick-access sound settings popover launched from the Bell icon inside the timer.
@@ -25,12 +25,12 @@ export function TimerAudioPopover({
 }) {
   const {
     data,
-    alarmPlaying,
     stopAlarm,
     updateSettings,
     previewStartSound,
     previewCompletionSound,
-  } = useOverclock();
+  } = useOverclockData();
+  const alarmPlaying = useAlarmPlaying();
 
   const panelRef = useRef<HTMLDivElement | null>(null);
 

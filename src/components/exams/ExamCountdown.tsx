@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { pad2 } from '@/domain/dates';
-import { getExamCountdown, resolveExamStatus } from '@/domain/exams';
+import { getExamEpochMs, type ResolvedExamStatus } from '@/domain/exams';
 import type { Exam } from '@/domain/types';
+
+const MS_PER_DAY = 86_400_000;
 
 export const ExamCountdown = React.memo(function ExamCountdown({
   exam,
@@ -13,8 +15,26 @@ export const ExamCountdown = React.memo(function ExamCountdown({
   timezone: string;
 }) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const status = resolveExamStatus(exam, nowMs, timezone);
-  const needsTick = status === 'pending';
+
+  // Compute target UTC epoch ONCE per exam/timezone instead of constructing
+  // Intl.DateTimeFormat instances on every 1-second tick.
+  const examEpochMs = useMemo(
+    () => getExamEpochMs({ date: exam.date, time: exam.time }, timezone),
+    [exam.date, exam.time, timezone],
+  );
+
+  const status: ResolvedExamStatus = useMemo(() => {
+    if (exam.status === 'approved' || exam.status === 'failed' || exam.status === 'completed') {
+      return exam.status;
+    }
+    if (Number.isNaN(examEpochMs)) return exam.status === 'prepared' ? 'prepared' : 'pending';
+    const diff = examEpochMs - nowMs;
+    if (diff <= 0 && diff > -MS_PER_DAY) return 'today-state';
+    if (diff <= -MS_PER_DAY) return 'past-pending';
+    return exam.status === 'prepared' ? 'prepared' : 'pending';
+  }, [exam.status, examEpochMs, nowMs]);
+
+  const needsTick = status === 'pending' || status === 'prepared';
 
   useEffect(() => {
     if (!needsTick) return;
@@ -34,18 +54,26 @@ export const ExamCountdown = React.memo(function ExamCountdown({
     );
   }
 
-  const cd = getExamCountdown(exam, nowMs, timezone);
-  const boxTone = cd.isReached
+  const diff = Number.isNaN(examEpochMs) ? 0 : Math.max(0, examEpochMs - nowMs);
+  const totalSec = Math.floor(diff / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const isUrgent = days === 0 && totalSec > 0;
+  const isReached = totalSec === 0;
+
+  const boxTone = isReached
     ? 'text-[var(--amber)] border-[rgba(245,158,11,0.4)]'
-    : cd.isUrgent
+    : isUrgent
       ? 'text-[var(--red)] border-[rgba(239,68,68,0.4)]'
       : 'text-[var(--accent)] border-[var(--border2)]';
 
   const units = [
-    { val: cd.days, label: 'DÍAS' },
-    { val: cd.hours, label: 'HORAS' },
-    { val: cd.mins, label: 'MIN' },
-    { val: cd.secs, label: 'SEG' },
+    { val: days, label: 'DÍAS' },
+    { val: hours, label: 'HORAS' },
+    { val: mins, label: 'MIN' },
+    { val: secs, label: 'SEG' },
   ];
 
   return (

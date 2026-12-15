@@ -19,7 +19,7 @@ import {
   sessionSchema,
   subjectSchema,
 } from '@/domain/schemas';
-import { deriveAllStats, toLegacyStats } from '@/domain/stats';
+import { deriveAllStats, type DerivedTelemetry, toLegacyStats } from '@/domain/stats';
 import type { AppData, DumpNote, Exam, ExamNote, Session, Settings, Subject } from '@/domain/types';
 import { STORAGE_KEYS } from './keys';
 
@@ -31,7 +31,7 @@ export interface StorageBackend {
 
 export interface StorageRepository {
   loadAll(): AppData;
-  saveSessions(sessions: Session[], subjects: Subject[]): void;
+  saveSessions(sessions: Session[], subjects: Subject[], precomputed?: DerivedTelemetry): void;
   saveSubjects(subjects: Subject[]): void;
   saveNotes(notes: DumpNote[]): void;
   saveSettings(settings: Settings): void;
@@ -79,8 +79,12 @@ export function createEmptyAppData(): AppData {
 }
 
 export function createStorageRepository(backend: StorageBackend | null): StorageRepository {
-  const syncDerivedLegacyFields = (sessions: Session[], subjects: Subject[]) => {
-    const derived = deriveAllStats(sessions, subjects);
+  const syncDerivedLegacyFields = (
+    sessions: Session[],
+    subjects: Subject[],
+    precomputed?: DerivedTelemetry,
+  ) => {
+    const derived = precomputed ?? deriveAllStats(sessions, subjects);
     const legacyStats = toLegacyStats(derived);
     safeWriteJson(backend, STORAGE_KEYS.stats, legacyStats);
 
@@ -127,9 +131,9 @@ export function createStorageRepository(backend: StorageBackend | null): Storage
       };
     },
 
-    saveSessions(sessions: Session[], subjects: Subject[]): void {
+    saveSessions(sessions: Session[], subjects: Subject[], precomputed?: DerivedTelemetry): void {
       safeWriteJson(backend, STORAGE_KEYS.sessions, sessions);
-      syncDerivedLegacyFields(sessions, subjects);
+      syncDerivedLegacyFields(sessions, subjects, precomputed);
     },
 
     saveSubjects(subjects: Subject[]): void {

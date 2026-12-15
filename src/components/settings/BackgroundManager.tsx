@@ -43,7 +43,7 @@ function toThumbUrl(url: string): string {
   return url;
 }
 
-function BgThumbnail({
+const BgThumbnail = React.memo(function BgThumbnail({
   item,
   onBroken,
 }: {
@@ -87,7 +87,7 @@ function BgThumbnail({
       )}
     </div>
   );
-}
+});
 
 /**
  * Full Background System Manager:
@@ -159,6 +159,14 @@ export function BackgroundManager() {
     if (categoryFilter === 'custom') return gallery.filter((g) => g.isCustom);
     return gallery.filter((g) => g.cat === categoryFilter);
   }, [gallery, categoryFilter]);
+
+  const countsByCategory = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const g of gallery) {
+      counts[g.cat] = (counts[g.cat] || 0) + 1;
+    }
+    return counts;
+  }, [gallery]);
 
   const activeId = data.settings.selectedBg || DEFAULT_BACKGROUND_ID;
   const effectivePreviewId = previewId ?? activeId;
@@ -430,7 +438,7 @@ export function BackgroundManager() {
         )}
 
         {BACKGROUND_CATEGORIES.map((cat) => {
-          const count = gallery.filter((g) => g.cat === cat.id).length;
+          const count = countsByCategory[cat.id] ?? 0;
           const active = categoryFilter === cat.id;
           return (
             <button

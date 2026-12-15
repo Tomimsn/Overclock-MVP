@@ -1,16 +1,16 @@
 # OVERCLOCK — Project State
 
 **Last updated:** 2026-12-15
-**Current phase:** Complete — Telemetry & Analytics Upgrade (Today / Week / Month Time Range Selector & Period Comparisons) Verified
+**Current phase:** Complete — Performance Optimization & Spotify OAuth 2.0 PKCE Removal Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) includes an upgraded Telemetry & Analytics dashboard with synchronized `Hoy` / `Semana` / `Mes` time-range filtering and period-over-period comparisons, 33 curated backgrounds across 6 categories, 21 built-in F1/Motorsport/Studio themes (with Academia Oscura cleanly removed and new Carbon Racing, Night Circuit, Pit Wall & refined Porsche Motorsport themes), a live-preview Custom Theme Creator, 6 selectable Pomodoro Timer Designs, Subject-Scoped Exams, and a fixed YouTube / YouTube Music + Spotify OAuth PKCE music system.
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has been audited and performance-optimized while preserving 100% of its F1 Telemetry Cockpit visual identity (glassmorphism, gradients, glows, animations, 21 built-in F1/Motorsport/Studio themes + live-preview Custom Theme Creator, 33 curated backgrounds across 6 categories, 6 Pomodoro Timer Designs, Subject-Scoped Exams, and Today/Week/Month Telemetry). Personal Spotify Account (OAuth 2.0 PKCE) has been completely removed while keeping the persistent embedded music system (Spotify Embed iFrame API, YouTube Music IFrame API, Local/Ambient Library, and Floating Mini-Player) intact.
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (21 test files, 93/93 tests passing)
-- **Production Build (`npm run build`):** PASS (18/18 routes built — 11 static pages + 7 dynamic API Route Handlers)
+- **Unit & Integration Tests (`npm run test`):** PASS (22 test files, 94/94 tests passing)
+- **Production Build (`npm run build`):** PASS (12/12 routes built — 11 static pages + 1 dynamic API Route Handler `/api/youtube/oembed`)
 - **Live Server Route Smoke Check:** PASS (all 9 pages returning HTTP 200)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
 
@@ -29,7 +29,7 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) inclu
 - `src/domain/` — pure types, centralized token-driven themes (`themes.ts` — 18 dark & light themes), music models & provider parsers (`music-types.ts`, `music-providers.ts`), constants, date/timezone engine, stats/telemetry + Today's Overview derivations, achievements, timestamp timer state machine + 24h estimated completion time, exam status/countdown, Zod validation & backup merge
 - `src/storage/` — isolated `localStorage` repository (`oc_*` keys + `oc_music` preferences) + IndexedDB binary stores (`background-db.ts` in `overclock_media_db`, `music-db.ts` in `overclock_music_db` with safe in-memory fallbacks)
 - `src/services/` — Web Audio API procedural sound synthesizer (`audio.ts`), CC0 stereo WAV ambient track synthesizer (`ambient-synth.ts`), singleton HTMLAudioElement controller with seek + smooth Pomodoro ducking (`music-engine.ts`), official Spotify iFrame API adapter (`spotify-adapter.ts`), official YouTube IFrame Player API adapter (`youtube-adapter.ts`), & quote rotator
-- `src/state/` — Split `OverclockProvider` (`OverclockDataContext`, `TimerStatusContext`, `OverclockTimerContext`) + isolated `MusicProvider` (`MusicContext.tsx`) with unified capability-aware playback state, queue, repeat/shuffle, lazy IndexedDB Object URL resolution, and Pomodoro alarm ducking
+- `src/state/` — Split `OverclockProvider` (`OverclockDataContext`, `ToastStateContext`, `ToastActionContext`, `OverclockClockContext`, `AlarmStateContext`, `TimerStatusContext`, `OverclockTimerContext`) + isolated `MusicProvider` (`MusicContext.tsx`) with unified capability-aware playback state, queue, repeat/shuffle, lazy IndexedDB Object URL resolution, and Pomodoro alarm ducking (zero Spotify OAuth network calls or polling)
 - `src/components/` — F1 tactical UI primitives, memoized telemetry sidebar, global `BackgroundLayer` + lightweight structural `AtmosphericEngine`, `PersistentEmbedHost` (root-level persistent Spotify & YouTube iframes across navigation), `MiniMusicPlayer` (unified capability-gated floating player), `/music` modular control & personal library panels, in-place updating theme-aware Chart.js visualizations, memoized `ExamCountdown`, `TimerAudioPopover`, `AudioSettingsPanel`, `BackgroundManager`, and `ThemeSelector`
 - `src/app/` — 8 App Router routes (`/`, `/session`, `/telemetry`, `/subjects`, `/dump`, `/calendar`, `/exams`, `/settings`) + `layout.tsx` + `globals.css`
 - `public/` — PWA `manifest.webmanifest`, `icon.svg`, `sw.js`
@@ -68,4 +68,4 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) inclu
 
 ## Current Objective
 
-Telemetry & Analytics Upgrade (`Hoy` / `Semana` / `Mes` range analytics, period comparisons, goal progress, and memoized charts) is complete and verified. Ready for user manual QA on `http://localhost:3000` and explicit approval before any Git commit/push.
+Complete Performance Optimization (context isolation, cached `Intl.DateTimeFormat`, single-pass `deriveAllStats`, GPU-composited animations, CSS telemetry grid + 24fps delta-compensated particles, Latin-only font subsets, intent-based prefetching, deferred SW registration, and memoized heavy subtrees) and complete Personal Spotify Account (OAuth 2.0 PKCE) removal are verified. Ready for user manual QA on `http://localhost:3000` and explicit approval before any Git commit/push.

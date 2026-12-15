@@ -1,11 +1,12 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MusicPage from '@/app/music/page';
 import { MiniMusicPlayer } from '@/components/music/MiniMusicPlayer';
+import { PersistentEmbedHost } from '@/components/music/PersistentEmbedHost';
 import { ambientAudioEngine } from '@/services/music-engine';
-import { spotifyAdapter } from '@/services/spotify-adapter';
+import { spotifyAdapter, type SpotifyPlaybackUpdateEvent } from '@/services/spotify-adapter';
 import { youtubeAdapter } from '@/services/youtube-adapter';
 import { MusicProvider } from '@/state/MusicContext';
 import { OverclockProvider } from '@/state/OverclockContext';
@@ -33,32 +34,39 @@ afterEach(() => {
   spotifyAdapter.destroy();
   youtubeAdapter.destroy();
   global.fetch = originalFetch;
+  delete window.__ocSpotifyIframeApi;
   vi.restoreAllMocks();
 });
 
-describe('Module 3 — Spotify OAuth Sync & Upgraded Floating Mini-Player', () => {
-  it('shows SYNC WITH SPOTIFY button when disconnected and explains setup when unconfigured', async () => {
-    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/api/spotify/session')) {
-        return new Response(
-          JSON.stringify({
-            configured: false,
-            connected: false,
-            redirectUri: 'http://127.0.0.1:3000/api/spotify/callback',
-            loopbackWarning: false,
-            user: null,
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-      return new Response(JSON.stringify({}), { status: 200 });
-    }) as typeof fetch;
+describe('Spotify OAuth Removal & Preserved Spotify Embed + MiniPlayer', () => {
+  it('makes zero Spotify OAuth API requests and renders zero OAuth controls while preserving Spotify Embed', async () => {
+    const fetchSpy = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () =>
+      new Response(JSON.stringify({}), { status: 200 }),
+    );
+    global.fetch = fetchSpy as typeof fetch;
+
+    let playbackListener: ((ev: SpotifyPlaybackUpdateEvent) => void) | null = null;
+    const mockController = {
+      loadUri: vi.fn(),
+      play: vi.fn(),
+      resume: vi.fn(),
+      pause: vi.fn(),
+      togglePlay: vi.fn(),
+      seek: vi.fn(),
+      destroy: vi.fn(),
+      addListener: vi.fn((_event: string, cb: (ev: SpotifyPlaybackUpdateEvent) => void) => {
+        playbackListener = cb;
+      }),
+    };
+    window.__ocSpotifyIframeApi = {
+      createController: vi.fn((_el, _opts, cb) => cb(mockController)),
+    };
 
     const user = userEvent.setup();
     render(
       <OverclockProvider>
         <MusicProvider>
+          <PersistentEmbedHost />
           <MusicPage />
           <MiniMusicPlayer />
         </MusicProvider>
@@ -66,157 +74,42 @@ describe('Module 3 — Spotify OAuth Sync & Upgraded Floating Mini-Player', () =
     );
 
     await user.click(await screen.findByTestId('music-tab-spotify'));
-    const syncBtn = await screen.findByTestId('sync-spotify-btn');
-    expect(syncBtn).toHaveTextContent('SYNC WITH SPOTIFY');
 
-    await user.click(syncBtn);
-    expect(await screen.findByTestId('spotify-oauth-alert')).toHaveTextContent(/SPOTIFY_CLIENT_ID/i);
-  });
+    // Zero OAuth UI remains
+    expect(screen.queryByTestId('sync-spotify-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText(/SYNC WITH SPOTIFY/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/OAUTH 2\.0 PKCE/i)).not.toBeInTheDocument();
 
-  it('syncs connected Premium Spotify account, displays real track/artist/artwork in MiniPlayer, controls playback & volume, and disconnects cleanly', async () => {
-    const commandCalls: unknown[] = [];
-    let connected = true;
-
-    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/api/spotify/session')) {
-        return new Response(
-          JSON.stringify({
-            configured: true,
-            connected,
-            redirectUri: 'http://127.0.0.1:3000/api/spotify/callback',
-            loopbackWarning: false,
-            user: connected
-              ? {
-                  id: 'tomi_f1',
-                  displayName: 'Tomás GP',
-                  avatarUrl: null,
-                  product: 'premium',
-                  isPremium: true,
-                  profileUrl: 'https://open.spotify.com/user/tomi_f1',
-                }
-              : null,
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-      if (url.includes('/api/spotify/library')) {
-        return new Response(
-          JSON.stringify({
-            playlists: [
-              {
-                id: 'pl_focus',
-                name: 'Deep Telemetry Study',
-                uri: 'spotify:playlist:pl_focus',
-                imageUrl: 'https://i.scdn.co/image/mock-pl',
-                trackCount: 24,
-                ownerName: 'Tomás GP',
-                externalUrl: 'https://open.spotify.com/playlist/pl_focus',
-              },
-            ],
-            savedTracks: [
-              {
-                id: 'tr_1',
-                name: 'Nightcall',
-                artist: 'Kavinsky',
-                albumName: 'OutRun',
-                uri: 'spotify:track:tr_1',
-                durationSec: 258,
-                artworkUrl: 'https://i.scdn.co/image/mock-tr',
-                externalUrl: 'https://open.spotify.com/track/tr_1',
-              },
-            ],
-            warnings: [],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-      if (url.includes('/api/spotify/player') && (!init?.method || init.method === 'GET')) {
-        return new Response(
-          JSON.stringify({
-            active: true,
-            isPlaying: true,
-            currentTimeSec: 42,
-            durationSec: 240,
-            trackTitle: 'Veridis Quo',
-            trackArtist: 'Daft Punk',
-            albumName: 'Discovery',
-            artworkUrl: 'https://i.scdn.co/image/mock-cover',
-            trackUri: 'spotify:track:2LD2gT7gwAurzdQD6ORds1',
-            device: {
-              id: 'dev_1',
-              name: 'Desktop Overclock',
-              type: 'Computer',
-              volumePercent: 65,
-              supportsVolume: true,
-            },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-      if (url.includes('/api/spotify/player') && init?.method === 'POST') {
-        commandCalls.push(JSON.parse(String(init.body)));
-        return new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      if (url.includes('/api/spotify/logout') && init?.method === 'POST') {
-        connected = false;
-        return new Response(JSON.stringify({ ok: true, connected: false }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      return new Response(JSON.stringify({}), { status: 200 });
-    }) as typeof fetch;
-
-    const user = userEvent.setup();
-    render(
-      <OverclockProvider>
-        <MusicProvider>
-          <MusicPage />
-          <MiniMusicPlayer />
-        </MusicProvider>
-      </OverclockProvider>,
+    // Zero /api/spotify/* network requests were triggered on mount or source switch
+    const spotifyApiCalls = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).includes('/api/spotify'),
     );
+    expect(spotifyApiCalls).toHaveLength(0);
 
-    // Switch to Spotify using the inline MiniPlayer source selector!
-    await user.click(await screen.findByTestId('mini-source-spotify'));
-
-    // MiniPlayer displays real live Spotify track, artist, artwork, and enabled Prev/Next/Volume controls
-    await waitFor(() => {
-      expect(screen.getByTestId('mini-player-title')).toHaveTextContent('Veridis Quo');
-    });
-    expect(screen.getByTestId('mini-player-artist')).toHaveTextContent('Daft Punk');
-    expect(screen.getByTestId('mini-player-artwork')).toHaveAttribute(
-      'src',
-      'https://i.scdn.co/image/mock-cover',
+    // Official Spotify Embed still loads and synchronizes with Floating MiniPlayer
+    await user.type(
+      screen.getByLabelText('URL de Spotify'),
+      'https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS',
     );
-    expect(screen.getByTestId('mini-player-prev')).toBeEnabled();
-    expect(screen.getByTestId('mini-player-next')).toBeEnabled();
-    expect(screen.getByTestId('mini-player-volume')).toBeInTheDocument();
-
-    // Control Spotify playback & volume directly from MiniPlayer
-    await user.click(screen.getByTestId('mini-player-next'));
-    fireEvent.change(screen.getByTestId('mini-player-volume'), { target: { value: '80' } });
+    await user.type(screen.getByLabelText('Nombre personalizado de Spotify'), 'Focus GP Mix');
+    await user.click(screen.getByRole('button', { name: 'CARGAR SPOTIFY' }));
 
     await waitFor(() => {
-      expect(commandCalls).toEqual(
-        expect.arrayContaining([
-          { action: 'next' },
-          { action: 'volume', volumePercent: 80 },
-        ]),
-      );
+      expect(screen.getByTestId('spotify-embed-dock')).toBeInTheDocument();
     });
 
-    // Open Spotify tab on MusicPage -> displays connected profile & imported playlists
-    await user.click(screen.getByTestId('music-tab-spotify'));
-    expect(await screen.findByTestId('spotify-connected-user')).toHaveTextContent('Tomás GP');
-    expect(await screen.findByText('Deep Telemetry Study')).toBeInTheDocument();
+    act(() => {
+      playbackListener?.({ data: { isPaused: false, position: 30000, duration: 210000 } });
+    });
 
-    // Disconnect account cleanly
-    await user.click(screen.getByTestId('disconnect-spotify-btn'));
-    expect(await screen.findByTestId('sync-spotify-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('mini-player-provider')).toHaveTextContent('SPOTIFY');
+    expect(screen.getByTestId('mini-player-title')).toHaveTextContent('Focus GP Mix');
+    expect(screen.getByTestId('mini-player-toggle')).toBeEnabled();
+    expect(screen.getByTestId('mini-player-prev')).toBeDisabled();
+    expect(screen.getByTestId('mini-player-next')).toBeDisabled();
+    expect(screen.getByTestId('mini-player-volume-limitation')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('mini-player-toggle'));
+    expect(mockController.togglePlay).toHaveBeenCalledTimes(1);
   });
 });

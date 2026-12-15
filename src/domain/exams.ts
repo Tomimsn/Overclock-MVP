@@ -100,9 +100,16 @@ export function getUpcomingExams(
   nowMs: number = Date.now(),
   examTimezone?: string,
 ): Exam[] {
-  return exams
-    .filter((e) => !isPastExam(e, nowMs, examTimezone))
-    .sort((a, b) => getExamEpochMs(a, examTimezone) - getExamEpochMs(b, examTimezone));
+  const tz = resolveTimezone(examTimezone);
+  const entries: { exam: Exam; epoch: number }[] = [];
+  for (let i = 0; i < exams.length; i++) {
+    const e = exams[i];
+    if (!isPastExam(e, nowMs, tz)) {
+      entries.push({ exam: e, epoch: getExamEpochMs(e, tz) });
+    }
+  }
+  entries.sort((a, b) => a.epoch - b.epoch);
+  return entries.map((x) => x.exam);
 }
 
 export function getHistoryExams(
@@ -110,9 +117,16 @@ export function getHistoryExams(
   nowMs: number = Date.now(),
   examTimezone?: string,
 ): Exam[] {
-  return exams
-    .filter((e) => isPastExam(e, nowMs, examTimezone))
-    .sort((a, b) => getExamEpochMs(b, examTimezone) - getExamEpochMs(a, examTimezone));
+  const tz = resolveTimezone(examTimezone);
+  const entries: { exam: Exam; epoch: number }[] = [];
+  for (let i = 0; i < exams.length; i++) {
+    const e = exams[i];
+    if (isPastExam(e, nowMs, tz)) {
+      entries.push({ exam: e, epoch: getExamEpochMs(e, tz) });
+    }
+  }
+  entries.sort((a, b) => b.epoch - a.epoch);
+  return entries.map((x) => x.exam);
 }
 
 export interface GradeAverageInfo {
