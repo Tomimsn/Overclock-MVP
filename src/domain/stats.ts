@@ -9,8 +9,10 @@ import {
   DEFAULT_DAILY_GOAL_MINUTES,
   DEFAULT_MAX_CYCLES,
   DELETED_SUBJECT_COLOR,
+  MONTH_NAMES,
   NEUTRAL_COLOR,
   RANKS,
+  WEEKDAY_SHORT,
   XP_LEVELS,
   XP_PER_MINUTE,
 } from './constants';
@@ -18,8 +20,12 @@ import {
   addDaysToKey,
   dayDiff,
   getCalendarWeekRange,
+  getPreviousTelemetryPeriodRange,
+  getSessionHour,
+  getTelemetryPeriodRange,
   parseDateKey,
   sessionDayKey,
+  type TelemetryRangeId,
   toDateKey,
 } from './dates';
 import type { LegacyStats, Session, Subject } from './types';
@@ -589,4 +595,344 @@ export function filterSessionsByMonth(
     const parts = parseDateKey(sessionDayKey(s, timeZone));
     return parts !== null && parts.year === year && parts.month === targetMonth;
   });
+}
+
+export interface ActivityBucket {
+  /** Unique bucket key (`YYYY-MM-DD` for week/month, or `00-03`..`21-24` for today). */
+  key: string;
+  /** Short axis label (`Lun`, `15`, `09h`). */
+  label: string;
+  /** Descriptive tooltip label (`Lun · 2026-12-14`, `09:00–12:00`). */
+  tooltipTitle: string;
+  /** Total focus minutes recorded in this bucket. */
+  minutes: number;
+  /** Completed session count in this bucket. */
+  sessions: number;
+  /** Whether this bucket reached the configured daily goal (applies to daily buckets). */
+  goalMet: boolean;
+  /** Whether this bucket lies in the future relative to `todayKey`. */
+  isFuture: boolean;
+}
+
+export interface PeriodComparison {
+  previousLabel: string;
+  previousMinutes: number;
+  previousSessions: number;
+  minutesDelta: number;
+  sessionsDelta: number;
+  /** Percentage change vs previous period, or `null` when previous period had 0 minutes. */
+  percentChange: number | null;
+  direction: 'up' | 'down' | 'flat' | 'new';
+}
+
+export interface RangeTelemetrySnapshot {
+  range: TelemetryRangeId;
+  startKey: string;
+  endKey: string;
+  periodLabel: string;
+  totalMinutes: number;
+  completedSessions: number;
+  completedCycles: number;
+  cyclesPerPomodoro: number;
+  /** Average focus minutes per completed session, or `null` when no sessions exist. */
+  avgSessionMinutes: number | null;
+  /** Average focus minutes per elapsed calendar day in the period. */
+  avgDailyMinutes: number;
+  /** Average focus minutes per active study day (`minutes > 0`), or `null` when 0 active days. */
+  avgActiveDayMinutes: number | null;
+  activeDays: number;
+  elapsedDays: number;
+  totalDaysInPeriod: number;
+  dailyGoalMinutes: number;
+  /** Cumulative target across elapsed days (`dailyGoalMinutes * elapsedDays`). */
+  elapsedGoalMinutes: number;
+  /** Capped 0..100 goal completion percentage against `elapsedGoalMinutes`. */
+  goalCompletionPercent: number;
+  /** Uncapped percentage (can exceed 100%). */
+  goalRawPercent: number;
+  /** Number of calendar days in the period that met or exceeded `dailyGoalMinutes`. */
+  goalDaysReached: number;
+  /** Remaining minutes to reach `elapsedGoalMinutes` (`0` when met). */
+  goalRemainingMinutes: number;
+  goalReached: boolean;
+  xpEarned: number;
+  /** Peak activity bucket in the period, or `null` if no activity. */
+  peakBucket: { label: string; tooltipTitle: string; minutes: number } | null;
+  /** Ordered chart buckets (3-hour blocks for Today, Mon–Sun for Week, 1..31 for Month). */
+  activitySeries: ActivityBucket[];
+  /** Trend series (cumulative minutes for Today; daily minutes for Week/Month). */
+  trendSeries: { label: string; tooltipTitle: string; value: number; goalLine: number }[];
+  /** Subject breakdown strictly for sessions inside the selected period. */
+  subjectDistribution: SubjectDistributionSlice[];
+  /** Comparison against the immediately preceding equivalent calendar period. */
+  comparison: PeriodComparison;
+}
+
+export interface RangeTelemetryOptions {
+  range: TelemetryRangeId;
+  referenceDate?: Date;
+  dailyGoalMinutes?: number;
+  cyclesPerPomodoro?: number;
+  timeZone?: string;
+}
+
+const HOUR_BLOCKS = [
+  { key: '00-03', label: '00h', tooltipTitle: '00:00 – 03:00' },
+  { key: '03-06', label: '03h', tooltipTitle: '03:00 – 06:00' },
+  { key: '06-09', label: '06h', tooltipTitle: '06:00 – 09:00' },
+  { key: '09-12', label: '09h', tooltipTitle: '09:00 – 12:00' },
+  { key: '12-15', label: '12h', tooltipTitle: '12:00 – 15:00' },
+  { key: '15-18', label: '15h', tooltipTitle: '15:00 – 18:00' },
+  { key: '18-21', label: '18h', tooltipTitle: '18:00 – 21:00' },
+  { key: '21-24', label: '21h', tooltipTitle: '21:00 – 24:00' },
+] as const;
+
+/**
+ * Centralized single-source-of-truth analytics engine for Today / Week / Month ranges.
+ *
+ * Consistency guarantees:
+ * - Uses identical `sessionDayKey(session, timeZone)` local-date attribution as
+ *   `deriveDailyOverview`, `deriveWeeklyBreakdown`, and Calendar.
+ * - For `range === 'today'`, totals, sessions, cycles, averages, goal percentage,
+ *   and subject distribution match `deriveDailyOverview` 1-to-1.
+ * - Never counts sessions outside exact local calendar boundaries.
+ * - Computes honest period-over-period comparisons (never fabricates % when previous is 0).
+ */
+export function deriveRangeTelemetry(
+  sessions: Session[],
+  subjects: Subject[],
+  options: RangeTelemetryOptions,
+): RangeTelemetrySnapshot {
+  const referenceDate = options.referenceDate ?? new Date();
+  const timeZone = options.timeZone;
+  const todayKey = toDateKey(referenceDate, timeZone);
+  const cyclesPerPomodoro = Math.max(
+    1,
+    Math.round(options.cyclesPerPomodoro ?? DEFAULT_MAX_CYCLES),
+  );
+  const dailyGoalMinutes = Math.max(
+    15,
+    Math.round(options.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES),
+  );
+
+  const activeRange = getTelemetryPeriodRange(options.range, referenceDate, timeZone);
+  const prevRange = getPreviousTelemetryPeriodRange(options.range, referenceDate, timeZone);
+
+  const activeIndexByKey = new Map<string, number>();
+  activeRange.dayKeys.forEach((k, i) => activeIndexByKey.set(k, i));
+
+  const prevKeySet = new Set(prevRange.dayKeys);
+
+  const dailyMinutes = new Array<number>(activeRange.dayKeys.length).fill(0);
+  const dailySessions = new Array<number>(activeRange.dayKeys.length).fill(0);
+  const hourBlockMinutes = new Array<number>(HOUR_BLOCKS.length).fill(0);
+  const hourBlockSessions = new Array<number>(HOUR_BLOCKS.length).fill(0);
+
+  const periodSessions: Session[] = [];
+  let totalMinutes = 0;
+  let previousMinutes = 0;
+  let previousSessions = 0;
+
+  for (const s of sessions) {
+    if (!Number.isFinite(s.minutes) || s.minutes <= 0) continue;
+    const dayKey = sessionDayKey(s, timeZone);
+    const activeIdx = activeIndexByKey.get(dayKey);
+    if (activeIdx !== undefined) {
+      periodSessions.push(s);
+      totalMinutes += s.minutes;
+      dailyMinutes[activeIdx] += s.minutes;
+      dailySessions[activeIdx] += 1;
+
+      if (options.range === 'today') {
+        const hr = getSessionHour(s, timeZone);
+        const blockIdx = hr !== null ? Math.min(7, Math.floor(hr / 3)) : 4;
+        hourBlockMinutes[blockIdx] += s.minutes;
+        hourBlockSessions[blockIdx] += 1;
+      }
+      continue;
+    }
+
+    if (prevKeySet.has(dayKey)) {
+      previousMinutes += s.minutes;
+      previousSessions += 1;
+    }
+  }
+
+  const completedSessions = periodSessions.length;
+  const completedCycles = Math.floor(completedSessions / cyclesPerPomodoro);
+  const avgSessionMinutes =
+    completedSessions > 0 ? Math.round(totalMinutes / completedSessions) : null;
+
+  const totalDaysInPeriod = activeRange.dayKeys.length;
+  let elapsedDays = 0;
+  let activeDays = 0;
+  let goalDaysReached = 0;
+
+  for (let i = 0; i < totalDaysInPeriod; i++) {
+    const k = activeRange.dayKeys[i];
+    if (k <= todayKey) {
+      elapsedDays += 1;
+    }
+    if (dailyMinutes[i] > 0) {
+      activeDays += 1;
+    }
+    if (dailyMinutes[i] >= dailyGoalMinutes) {
+      goalDaysReached += 1;
+    }
+  }
+  elapsedDays = Math.max(1, elapsedDays);
+
+  const avgDailyMinutes = Math.round(totalMinutes / elapsedDays);
+  const avgActiveDayMinutes = activeDays > 0 ? Math.round(totalMinutes / activeDays) : null;
+
+  const elapsedGoalMinutes = dailyGoalMinutes * elapsedDays;
+  const goalRawPercent =
+    elapsedGoalMinutes > 0 ? Math.round((totalMinutes / elapsedGoalMinutes) * 100) : 0;
+  const goalCompletionPercent = Math.min(100, Math.max(0, goalRawPercent));
+  const goalRemainingMinutes = Math.max(0, elapsedGoalMinutes - totalMinutes);
+  const goalReached = totalMinutes >= elapsedGoalMinutes;
+  const xpEarned = Math.round(totalMinutes) * XP_PER_MINUTE;
+
+  // Build period-specific labels & chart series
+  const todayParts = parseDateKey(todayKey);
+  const monthName = todayParts ? MONTH_NAMES[todayParts.month - 1] : '';
+  const periodLabel =
+    options.range === 'today'
+      ? todayParts
+        ? `Hoy · ${todayParts.day} ${monthName}`
+        : `Hoy · ${todayKey}`
+      : options.range === 'week'
+        ? `Semana · Lun ${activeRange.startKey.slice(5)} → Dom ${activeRange.endKey.slice(5)}`
+        : todayParts
+          ? `Mes · ${monthName} ${todayParts.year}`
+          : `Mes · ${activeRange.startKey.slice(0, 7)}`;
+
+  const previousLabel =
+    options.range === 'today'
+      ? 'vs ayer'
+      : options.range === 'week'
+        ? 'vs semana anterior'
+        : 'vs mes anterior';
+
+  let activitySeries: ActivityBucket[];
+  let trendSeries: { label: string; tooltipTitle: string; value: number; goalLine: number }[];
+
+  if (options.range === 'today') {
+    activitySeries = HOUR_BLOCKS.map((blk, i) => ({
+      key: blk.key,
+      label: blk.label,
+      tooltipTitle: `${blk.tooltipTitle} · ${todayKey}`,
+      minutes: Math.round(hourBlockMinutes[i]),
+      sessions: hourBlockSessions[i],
+      goalMet: false,
+      isFuture: false,
+    }));
+
+    let cumulative = 0;
+    trendSeries = HOUR_BLOCKS.map((blk, i) => {
+      cumulative += Math.round(hourBlockMinutes[i]);
+      return {
+        label: blk.label,
+        tooltipTitle: `Acumulado hasta ${blk.tooltipTitle.slice(8)}`,
+        value: cumulative,
+        goalLine: dailyGoalMinutes,
+      };
+    });
+  } else if (options.range === 'week') {
+    activitySeries = activeRange.dayKeys.map((k, i) => ({
+      key: k,
+      label: WEEKDAY_SHORT[i],
+      tooltipTitle: `${WEEKDAY_SHORT[i]} · ${k}`,
+      minutes: Math.round(dailyMinutes[i]),
+      sessions: dailySessions[i],
+      goalMet: dailyMinutes[i] >= dailyGoalMinutes,
+      isFuture: k > todayKey,
+    }));
+
+    trendSeries = activitySeries.map((b) => ({
+      label: b.label,
+      tooltipTitle: b.tooltipTitle,
+      value: b.minutes,
+      goalLine: dailyGoalMinutes,
+    }));
+  } else {
+    activitySeries = activeRange.dayKeys.map((k, i) => {
+      const p = parseDateKey(k);
+      const dayNum = p ? String(p.day) : String(i + 1);
+      return {
+        key: k,
+        label: dayNum,
+        tooltipTitle: `${k}`,
+        minutes: Math.round(dailyMinutes[i]),
+        sessions: dailySessions[i],
+        goalMet: dailyMinutes[i] >= dailyGoalMinutes,
+        isFuture: k > todayKey,
+      };
+    });
+
+    trendSeries = activitySeries.map((b) => ({
+      label: b.label,
+      tooltipTitle: b.tooltipTitle,
+      value: b.minutes,
+      goalLine: dailyGoalMinutes,
+    }));
+  }
+
+  let peakBucket: { label: string; tooltipTitle: string; minutes: number } | null = null;
+  for (const b of activitySeries) {
+    if (b.minutes > 0 && (!peakBucket || b.minutes > peakBucket.minutes)) {
+      peakBucket = { label: b.label, tooltipTitle: b.tooltipTitle, minutes: b.minutes };
+    }
+  }
+
+  const minutesDelta = Math.round(totalMinutes - previousMinutes);
+  const sessionsDelta = completedSessions - previousSessions;
+  let percentChange: number | null = null;
+  let direction: PeriodComparison['direction'] = 'flat';
+  if (previousMinutes > 0) {
+    percentChange = Math.round(((totalMinutes - previousMinutes) / previousMinutes) * 100);
+    direction = minutesDelta > 0 ? 'up' : minutesDelta < 0 ? 'down' : 'flat';
+  } else if (totalMinutes > 0) {
+    direction = 'new';
+  }
+
+  const subjectDistribution = deriveSubjectDistribution(periodSessions, subjects);
+
+  return {
+    range: options.range,
+    startKey: activeRange.startKey,
+    endKey: activeRange.endKey,
+    periodLabel,
+    totalMinutes: Math.round(totalMinutes),
+    completedSessions,
+    completedCycles,
+    cyclesPerPomodoro,
+    avgSessionMinutes,
+    avgDailyMinutes,
+    avgActiveDayMinutes,
+    activeDays,
+    elapsedDays,
+    totalDaysInPeriod,
+    dailyGoalMinutes,
+    elapsedGoalMinutes,
+    goalCompletionPercent,
+    goalRawPercent,
+    goalDaysReached,
+    goalRemainingMinutes: Math.round(goalRemainingMinutes),
+    goalReached,
+    xpEarned,
+    peakBucket,
+    activitySeries,
+    trendSeries,
+    subjectDistribution,
+    comparison: {
+      previousLabel,
+      previousMinutes: Math.round(previousMinutes),
+      previousSessions,
+      minutesDelta,
+      sessionsDelta,
+      percentChange,
+      direction,
+    },
+  };
 }

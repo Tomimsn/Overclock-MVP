@@ -1,15 +1,15 @@
 # OVERCLOCK — Project State
 
-**Last updated:** 2026-12-12
-**Current phase:** Complete — Expanded Backgrounds, Motorsport Themes, Custom Theme Creator & YouTube Integration Fix Verified
+**Last updated:** 2026-12-15
+**Current phase:** Complete — Telemetry & Analytics Upgrade (Today / Week / Month Time Range Selector & Period Comparisons) Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) includes 33 curated backgrounds across 6 categories, 21 built-in F1/Motorsport/Studio themes (with Academia Oscura cleanly removed and new Carbon Racing, Night Circuit, Pit Wall & refined Porsche Motorsport themes), a live-preview Custom Theme Creator, 6 selectable Pomodoro Timer Designs, Subject-Scoped Exams, and a fixed YouTube / YouTube Music + Spotify OAuth PKCE music system.
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) includes an upgraded Telemetry & Analytics dashboard with synchronized `Hoy` / `Semana` / `Mes` time-range filtering and period-over-period comparisons, 33 curated backgrounds across 6 categories, 21 built-in F1/Motorsport/Studio themes (with Academia Oscura cleanly removed and new Carbon Racing, Night Circuit, Pit Wall & refined Porsche Motorsport themes), a live-preview Custom Theme Creator, 6 selectable Pomodoro Timer Designs, Subject-Scoped Exams, and a fixed YouTube / YouTube Music + Spotify OAuth PKCE music system.
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (19 test files, 86/86 tests passing)
+- **Unit & Integration Tests (`npm run test`):** PASS (21 test files, 93/93 tests passing)
 - **Production Build (`npm run build`):** PASS (18/18 routes built — 11 static pages + 7 dynamic API Route Handlers)
 - **Live Server Route Smoke Check:** PASS (all 9 pages returning HTTP 200)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
@@ -39,7 +39,7 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) inclu
 - [x] Today's Overview Homepage (`/`) with daily study time, per-subject breakdown chart & tooltips, completed sessions & Pomodoro cycles, configurable daily goal & progress bar, daily session history, active streak, and upcoming exams
 - [x] OVERCLOCK Music (`/music` + `PersistentEmbedHost` + Unified `MiniMusicPlayer`) with persistent cross-route playback (Spotify iFrame API, YouTube IFrame Player API, and Local/Ambient Audio), Personal Music Library (multi-file upload, IndexedDB binary storage, queue, seek, shuffle, repeat modes, quota error handling), 6 original CC0 ambient tracks, single-active-source enforcement, independent music volume, autoplay-safe startup restore, and smooth Pomodoro alarm ducking
 - [x] Focus / Pomodoro Timer (`/session`) with Start, Pause, Resume, Reset Phase, Abort Cycle, Presets, Custom Sliders, Autostart, Centered 24h Estimated Completion Time (`[Bell] HH:MM`) with midnight rollover & Bell Quick-Audio Popover, Repeating Alarm Stop Control, Quotes, Global Persistent Wallpapers, and Quick Dump
-- [x] Telemetry (`/telemetry`) with corrected Monday–Sunday "Esta semana", informative Subject Distribution tooltip & legend, 52-week heatmap, 14-day trend, and sessions-by-subject chart (theme-aware & in-place updating)
+- [x] Telemetry (`/telemetry`) with selectable `Hoy` / `Semana` / `Mes` time ranges, centralized local/timezone period boundaries & `deriveRangeTelemetry` engine, period-over-period comparisons (`vs ayer` / `vs semana anterior` / `vs mes anterior`), Pomodoro cycles & daily goal progress, period-adaptive `PeriodActivityBarChart` & `ProductivityTrendChart` (with daily goal line), informative Subject Distribution tooltip & legend, sessions-by-subject breakdown, and independently memoized 52-week heatmap (theme-aware & in-place updating)
 - [x] Subjects (`/subjects`) with Create, Edit, Delete, and orphaned-reference handling
 - [x] Brain Dump (`/dump`) with filters, Pin, Explore, Complete, Delete, and XSS-safe rendering
 - [x] Calendar (`/calendar`) with month navigation, local-date boundaries, and day inspection
@@ -68,4 +68,4 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) inclu
 
 ## Current Objective
 
-All migration phases and the Background, Procedural Audio, and Timer ETA improvements are complete and verified. Ready for user manual QA (visual alignment, audio timbre listening, responsive check) and Git commit by the user.
+Telemetry & Analytics Upgrade (`Hoy` / `Semana` / `Mes` range analytics, period comparisons, goal progress, and memoized charts) is complete and verified. Ready for user manual QA on `http://localhost:3000` and explicit approval before any Git commit/push.

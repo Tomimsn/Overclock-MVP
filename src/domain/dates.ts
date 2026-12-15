@@ -150,6 +150,14 @@ export interface WeekRange {
   dayKeys: string[];
 }
 
+export type TelemetryRangeId = 'today' | 'week' | 'month';
+
+export interface CalendarDateRange {
+  startKey: string;
+  endKey: string;
+  dayKeys: string[];
+}
+
 /**
  * Computes the ISO/calendar week (Monday 00:00 → Sunday 23:59) containing `referenceDate`.
  */
@@ -166,6 +174,104 @@ export function getCalendarWeekRange(referenceDate: Date, timeZone?: string): We
     endKey: dayKeys[6],
     dayKeys,
   };
+}
+
+/**
+ * Computes the full calendar month (`YYYY-MM-01` → last day of month) containing `referenceDate`.
+ * Handles 28/29/30/31-day months and leap years safely via UTC calendar math.
+ */
+export function getCalendarMonthRange(referenceDate: Date, timeZone?: string): CalendarDateRange {
+  const refKey = toDateKey(referenceDate, timeZone);
+  const parts = parseDateKey(refKey) ?? {
+    year: referenceDate.getFullYear(),
+    month: referenceDate.getMonth() + 1,
+    day: referenceDate.getDate(),
+  };
+  const daysInMonth = new Date(Date.UTC(parts.year, parts.month, 0, 12, 0, 0)).getUTCDate();
+  const dayKeys: string[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    dayKeys.push(formatDateParts({ year: parts.year, month: parts.month, day: d }));
+  }
+  return {
+    startKey: dayKeys[0],
+    endKey: dayKeys[dayKeys.length - 1],
+    dayKeys,
+  };
+}
+
+/** Computes the active calendar date range for `'today' | 'week' | 'month'`. */
+export function getTelemetryPeriodRange(
+  range: TelemetryRangeId,
+  referenceDate: Date,
+  timeZone?: string,
+): CalendarDateRange {
+  if (range === 'today') {
+    const key = toDateKey(referenceDate, timeZone);
+    return { startKey: key, endKey: key, dayKeys: [key] };
+  }
+  if (range === 'week') {
+    return getCalendarWeekRange(referenceDate, timeZone);
+  }
+  return getCalendarMonthRange(referenceDate, timeZone);
+}
+
+/** Computes the immediately preceding calendar range for period-over-period comparisons. */
+export function getPreviousTelemetryPeriodRange(
+  range: TelemetryRangeId,
+  referenceDate: Date,
+  timeZone?: string,
+): CalendarDateRange {
+  const refKey = toDateKey(referenceDate, timeZone);
+  if (range === 'today') {
+    const prevKey = addDaysToKey(refKey, -1);
+    return { startKey: prevKey, endKey: prevKey, dayKeys: [prevKey] };
+  }
+  if (range === 'week') {
+    const current = getCalendarWeekRange(referenceDate, timeZone);
+    const prevStart = addDaysToKey(current.startKey, -7);
+    const dayKeys: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      dayKeys.push(addDaysToKey(prevStart, i));
+    }
+    return { startKey: dayKeys[0], endKey: dayKeys[6], dayKeys };
+  }
+  const parts = parseDateKey(refKey) ?? {
+    year: referenceDate.getFullYear(),
+    month: referenceDate.getMonth() + 1,
+    day: referenceDate.getDate(),
+  };
+  const prevYear = parts.month === 1 ? parts.year - 1 : parts.year;
+  const prevMonth = parts.month === 1 ? 12 : parts.month - 1;
+  const daysInPrevMonth = new Date(Date.UTC(prevYear, prevMonth, 0, 12, 0, 0)).getUTCDate();
+  const dayKeys: string[] = [];
+  for (let d = 1; d <= daysInPrevMonth; d++) {
+    dayKeys.push(formatDateParts({ year: prevYear, month: prevMonth, day: d }));
+  }
+  return {
+    startKey: dayKeys[0],
+    endKey: dayKeys[dayKeys.length - 1],
+    dayKeys,
+  };
+}
+
+/** Extracts local/target-timezone hour (`0..23`) from a session's ISO timestamp, or `null` if unavailable. */
+export function getSessionHour(
+  session: Pick<Session, 'timestamp'>,
+  timeZone?: string,
+): number | null {
+  if (!session.timestamp) return null;
+  const parsed = new Date(session.timestamp);
+  if (Number.isNaN(parsed.getTime())) return null;
+  if (!timeZone) {
+    return parsed.getHours();
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(parsed);
+  const raw = Number(parts.find((p) => p.type === 'hour')?.value ?? NaN);
+  return Number.isFinite(raw) ? raw % 24 : null;
 }
 
 /**
