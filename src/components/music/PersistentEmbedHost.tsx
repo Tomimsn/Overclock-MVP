@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { resolveSpotifyUri, resolveYouTubeIds } from '@/domain/music-providers';
 import { spotifyAdapter } from '@/services/spotify-adapter';
 import { youtubeAdapter } from '@/services/youtube-adapter';
-import { useMusic } from '@/state/MusicContext';
+import { useMusicEmbedHost } from '@/state/MusicContext';
 
 interface DockRect {
   top: number;
@@ -74,18 +74,20 @@ function useDockRect(dockEl: HTMLElement | null): DockRect | null {
 /**
  * Application-Level Persistent Embed Host mounted in AppShell.
  *
- * Keeps Spotify & YouTube official iframe instances mounted at root layout level
- * across route navigation so playback NEVER stops or reloads when leaving `/music`.
- * When `/music` opens a provider panel, the live iframe visually aligns directly over
- * the panel's registered dock placeholder without moving or recreating the DOM node.
+ * Mounts ONLY the currently active external provider (`activeSource === 'spotify'` OR
+ * `activeSource === 'youtube'`) at root layout level so:
+ * 1. Active playback NEVER stops or reloads when navigating away from `/music`.
+ * 2. Inactive provider iframes are destroyed immediately (eliminating simultaneous
+ *    Spotify + YouTube browser child processes, DRM workers, and ~100-160 MB RAM each).
+ * 3. Subscribes via `useMusicEmbedHost()` so 1-second progress ticks never re-render it.
  */
 export const PersistentEmbedHost = React.memo(function PersistentEmbedHost() {
-  const { hydrated, prefs, embedDocks } = useMusic();
+  const { hydrated, activeSource, activeSpotify, activeYouTube, embedDocks } = useMusicEmbedHost();
   const spotifyHostRef = useRef<HTMLDivElement | null>(null);
   const youtubeHostRef = useRef<HTMLDivElement | null>(null);
 
-  const spotifyItem = hydrated ? prefs.activeSpotify : null;
-  const youtubeItem = hydrated ? prefs.activeYouTube : null;
+  const spotifyItem = hydrated && activeSource === 'spotify' ? activeSpotify : null;
+  const youtubeItem = hydrated && activeSource === 'youtube' ? activeYouTube : null;
 
   const spotifyUri = spotifyItem ? resolveSpotifyUri(spotifyItem) : null;
   const spotifyHeight = spotifyItem?.kind === 'track' ? 152 : 352;

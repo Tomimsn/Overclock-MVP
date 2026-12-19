@@ -7,6 +7,8 @@ import { useOverclockData } from '@/state/OverclockContext';
 interface Particle {
   x: number;
   y: number;
+  prevX: number;
+  prevY: number;
   r: number;
   vx: number;
   vy: number;
@@ -15,19 +17,26 @@ interface Particle {
   maxLife: number;
 }
 
-const PARTICLE_COUNT = 26;
-// 24 FPS keeps subtle sub-pixel dust motion visually identical while cutting continuous
-// full-viewport canvas clears & GPU compositing wakeups by ~60%.
-const TARGET_FRAME_MS = 1000 / 24;
+const PARTICLE_COUNT = 22;
+// Half-resolution backing canvas cuts GPU texture memory & upload bandwidth by 75% (2MB vs 8.3MB)
+// while giving ambient dust motes a softer atmospheric look.
+const CANVAS_SCALE = 0.5;
+// 12 FPS via setTimeout (no 60Hz requestAnimationFrame wakeups) moves particles ~0.5px/frame
+// with dt-normalized velocity — visually indistinguishable while slashing CPU/GPU compositing work.
+const FRAME_INTERVAL_MS = 83;
 
 function makeParticle(w: number, h: number): Particle {
+  const x = Math.random() * w;
+  const y = Math.random() * h;
   return {
-    x: Math.random() * w,
-    y: Math.random() * h,
-    r: 0.6 + Math.random() * 1.0,
-    vx: (Math.random() - 0.5) * 0.14,
-    vy: -(0.04 + Math.random() * 0.14),
-    alpha: 0.04 + Math.random() * 0.12,
+    x,
+    y,
+    prevX: x,
+    prevY: y,
+    r: 0.8 + Math.random() * 1.1,
+    vx: (Math.random() - 0.5) * 0.14 * CANVAS_SCALE,
+    vy: -(0.04 + Math.random() * 0.14) * CANVAS_SCALE,
+    alpha: 0.05 + Math.random() * 0.12,
     life: 0,
     maxLife: 320 + Math.random() * 380,
   };
@@ -36,10 +45,10 @@ function makeParticle(w: number, h: number): Particle {
 /**
  * Lightweight Structural Visual Engine:
  * - Zero full-screen color fog/tint overlays or red/hue screen filters
- * - Pure CSS architectural telemetry grid (zero 8MB canvas texture, zero resize JS redraws)
- * - Subtle optional dust particles throttled to 24fps with delta-time compensation
- *   (paused when hidden, disabled on mobile / reduced motion)
- * - Subscribes only to `useOverclockData` so timer ticks, toasts, and clock updates never re-render it
+ * - Pure CSS architectural telemetry grid (zero canvas allocation, zero resize JS redraws)
+ * - Low-overhead atmospheric dust particles on a 0.5x canvas stepped at 12fps with dirty-rect
+ *   clearing (avoids 60Hz rAF wakeups and full-viewport clears behind `backdrop-filter` panels)
+ * - Pauses automatically when tab is hidden; disabled on mobile / reduced motion
  */
 export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
   const { data, customThemes } = useOverclockData();
@@ -47,10 +56,9 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
 
   const theme = resolveTheme(data.settings.theme, customThemes);
   const particleColor =
-    theme.scheme === 'light' ? 'rgba(15, 23, 42, 0.32)' : 'rgba(255, 255, 255, 0.36)';
+    theme.scheme === 'light' ? 'rgba(15, 23, 42, 0.34)' : 'rgba(255, 255, 255, 0.38)';
   const animationsEnabled = data.settings.animations;
 
-  // Lightweight neutral ambient particles (skipped on small screens or reduced motion)
   useEffect(() => {
     const canvas = particlesRef.current;
     if (!canvas) return;
@@ -61,8 +69,9 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    let w = (canvas.width = window.innerWidth);
-    let h = (canvas.height = window.innerHeight);
+    let cssW = window.innerWidth;
+    let w = (canvas.width = Math.max(1, Math.ceil(cssW * CANVAS_SCALE)));
+    let h = (canvas.height = Math.max(1, Math.ceil(window.innerHeight * CANVAS_SCALE)));
 
     if (!animationsEnabled || prefersReduced) {
       ctx.clearRect(0, 0, w, h);
@@ -77,63 +86,72 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
         p.life = Math.random() * p.maxLife;
         particles.push(p);
       }
+      ctx.clearRect(0, 0, w, h);
     };
     init();
 
-    let rafId: number | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
     let resizeRaf: number | null = null;
-    let running = !document.hidden && w >= 640;
-    let lastDrawTime = 0;
+    let running = !document.hidden && cssW >= 640;
+    let lastDrawTime = performance.now();
 
-    const frame = (now: number) => {
+    const step = () => {
+      timerId = null;
       if (!running) return;
-      rafId = requestAnimationFrame(frame);
 
-      if (lastDrawTime > 0 && now - lastDrawTime < TARGET_FRAME_MS) {
-        return;
-      }
-      // Normalize velocity to original 60fps baseline regardless of frame throttle
-      const dtScale =
-        lastDrawTime > 0 ? Math.min(4, (now - lastDrawTime) / 16.6667) : 1;
+      const now = performance.now();
+      const dtScale = Math.min(6, Math.max(1, (now - lastDrawTime) / 16.6667));
       lastDrawTime = now;
 
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = particleColor;
+      // Dirty-rect clear only the tiny bounding box around each particle's prior position
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const pad = Math.ceil(p.r) + 2;
+        ctx.clearRect(Math.floor(p.prevX) - pad, Math.floor(p.prevY) - pad, pad * 2 + 2, pad * 2 + 2);
+      }
 
+      ctx.fillStyle = particleColor;
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         p.life += dtScale;
         p.x += p.vx * dtScale;
         p.y += p.vy * dtScale;
 
-        if (p.life > p.maxLife || p.y < -8 || p.x < -8 || p.x > w + 8) {
-          particles[i] = makeParticle(w, h);
-          particles[i].y = h + 8;
+        if (p.life > p.maxLife || p.y < -6 || p.x < -6 || p.x > w + 6) {
+          const fresh = makeParticle(w, h);
+          fresh.y = h + 4;
+          fresh.prevY = fresh.y;
+          particles[i] = fresh;
           continue;
         }
 
         const t = p.life / p.maxLife;
         const fade = t < 0.15 ? t / 0.15 : t > 0.85 ? (1 - t) / 0.15 : 1;
+        const size = p.r * 1.6;
 
         ctx.globalAlpha = p.alpha * fade;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(p.x - size * 0.5, p.y - size * 0.5, size, size);
+        p.prevX = p.x;
+        p.prevY = p.y;
       }
       ctx.globalAlpha = 1;
+
+      if (running) {
+        timerId = setTimeout(step, FRAME_INTERVAL_MS);
+      }
     };
 
     const startLoop = () => {
-      if (running && rafId === null) {
-        lastDrawTime = 0;
-        rafId = requestAnimationFrame(frame);
+      if (running && timerId === null) {
+        lastDrawTime = performance.now();
+        timerId = setTimeout(step, FRAME_INTERVAL_MS);
       }
     };
 
     const stopLoop = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
       }
     };
 
@@ -141,9 +159,10 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
       if (resizeRaf !== null) return;
       resizeRaf = requestAnimationFrame(() => {
         resizeRaf = null;
-        w = canvas.width = window.innerWidth;
-        h = canvas.height = window.innerHeight;
-        if (w < 640) {
+        cssW = window.innerWidth;
+        w = canvas.width = Math.max(1, Math.ceil(cssW * CANVAS_SCALE));
+        h = canvas.height = Math.max(1, Math.ceil(window.innerHeight * CANVAS_SCALE));
+        if (cssW < 640) {
           running = false;
           stopLoop();
           ctx.clearRect(0, 0, w, h);
@@ -158,7 +177,7 @@ export const AtmosphericEngine = React.memo(function AtmosphericEngine() {
     };
 
     const onVisibility = () => {
-      running = !document.hidden && w >= 640;
+      running = !document.hidden && cssW >= 640;
       if (running) {
         startLoop();
       } else {

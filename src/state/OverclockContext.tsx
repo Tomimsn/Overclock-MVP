@@ -201,13 +201,367 @@ function dateFromKey(dateKey: string): Date {
   return new Date(p.year, p.month - 1, p.day, 12, 0, 0);
 }
 
+interface OverclockTimerProviderProps {
+  hydrated: boolean;
+  dataRef: React.RefObject<AppData>;
+  timerSyncRef: React.MutableRefObject<((settings: Settings, pickQuote?: boolean) => void) | null>;
+  updateSettings: (patch: Partial<Settings>) => void;
+  recordManualOrCompletedSession: (minutes: number, subjectId: string) => void;
+  showToast: (msg: string) => void;
+  setAlarmPlaying: React.Dispatch<React.SetStateAction<boolean>>;
+  children: React.ReactNode;
+}
+
+/**
+ * Isolated Pomodoro timer subtree nested inside OverclockDataContext.
+ * Every 1-second countdown tick re-renders ONLY this lightweight provider and active
+ * timer subscribers — never re-executing OverclockProvider's data, telemetry, theme,
+ * or background hook tree.
+ */
+function OverclockTimerProvider({
+  hydrated,
+  dataRef,
+  timerSyncRef,
+  updateSettings,
+  recordManualOrCompletedSession,
+  showToast,
+  setAlarmPlaying,
+  children,
+}: OverclockTimerProviderProps) {
+  const [timer, setTimer] = useState<TimerState>(() => createInitialTimerState(DEFAULT_SETTINGS));
+  const [sessionObjective, setSessionObjective] = useState('');
+  const [currentQuote, setCurrentQuote] = useState('Iniciando sistema de enfoque');
+
+  const timerRef = useRef(timer);
+  const autoStartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handledCompletionsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    timerRef.current = timer;
+  }, [timer]);
+
+  // Register imperative sync callback for client hydration & backup imports.
+  // Child effects run before parent effects in React, guaranteeing registration prior to hydration.
+  useEffect(() => {
+    timerSyncRef.current = (settings: Settings, shouldPickQuote = false) => {
+      if (autoStartTimerRef.current) {
+        clearTimeout(autoStartTimerRef.current);
+        autoStartTimerRef.current = null;
+      }
+      const nextTimer = createInitialTimerState(settings);
+      timerRef.current = nextTimer;
+      setTimer(nextTimer);
+      if (shouldPickQuote) {
+        setCurrentQuote(pickRandomQuote(settings.customQuotes));
+      }
+    };
+    return () => {
+      timerSyncRef.current = null;
+      if (autoStartTimerRef.current) {
+        clearTimeout(autoStartTimerRef.current);
+        autoStartTimerRef.current = null;
+      }
+    };
+  }, [timerSyncRef]);
+
+  // --- QUOTES ---
+  const rotateQuote = useCallback(() => {
+    if (!dataRef.current.settings.showQuotes) return;
+    setCurrentQuote((prev) => pickRandomQuote(dataRef.current.settings.customQuotes, prev));
+  }, [dataRef]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      rotateQuote();
+    }, 300_000);
+    return () => clearInterval(id);
+  }, [hydrated, rotateQuote]);
+
+  // --- TIMER ENGINE ---
+  const startTimer = useCallback(() => {
+    audioService.unlock();
+    audioService.stopAll();
+    setAlarmPlaying(false);
+
+    if (autoStartTimerRef.current) {
+      clearTimeout(autoStartTimerRef.current);
+      autoStartTimerRef.current = null;
+    }
+
+    const currentTimer = timerRef.current;
+    if (currentTimer.status === 'running') return;
+
+    const { settings } = dataRef.current;
+    const isFreshStart = currentTimer.status === 'idle';
+    const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
+
+    if (isFreshStart && startOn) {
+      audioService.playStart(
+        settings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
+        settings.volume,
+      );
+    }
+
+    if (isFreshStart) {
+      rotateQuote();
+    }
+
+    const next = startOrResumeTimer(currentTimer, Date.now(), settings.lastSubject || '');
+    timerRef.current = next;
+    setTimer(next);
+  }, [dataRef, rotateQuote, setAlarmPlaying]);
+
+  const pauseActiveTimer = useCallback(() => {
+    const next = pauseTimer(timerRef.current, Date.now());
+    timerRef.current = next;
+    setTimer(next);
+    showToast('Sesión en pausa.');
+  }, [showToast]);
+
+  const resetCurrentPhase = useCallback(() => {
+    audioService.stopAll();
+    setAlarmPlaying(false);
+    if (autoStartTimerRef.current) {
+      clearTimeout(autoStartTimerRef.current);
+      autoStartTimerRef.current = null;
+    }
+    const next = resetTimerPhase(timerRef.current, dataRef.current.settings);
+    timerRef.current = next;
+    setTimer(next);
+    showToast('Fase reiniciada.');
+  }, [dataRef, setAlarmPlaying, showToast]);
+
+  const abortMission = useCallback(() => {
+    audioService.stopAll();
+    setAlarmPlaying(false);
+    if (autoStartTimerRef.current) {
+      clearTimeout(autoStartTimerRef.current);
+      autoStartTimerRef.current = null;
+    }
+    const next = abortTimerCycle(timerRef.current, dataRef.current.settings);
+    timerRef.current = next;
+    setTimer(next);
+    showToast('Misión abortada. El cronómetro ha sido reiniciado.');
+  }, [dataRef, setAlarmPlaying, showToast]);
+
+  const selectPreset = useCallback(
+    (preset: PresetId) => {
+      const nextSettings: Settings = { ...dataRef.current.settings, preset };
+      updateSettings({ preset });
+      const curr = timerRef.current;
+      const nextTimer =
+        curr.status !== 'idle'
+          ? { ...curr, preset }
+          : (() => {
+              const totalSec = getPhaseDurationSeconds('focus', preset, nextSettings);
+              return { ...curr, preset, phase: 'focus' as const, totalSec, remainSec: totalSec };
+            })();
+      timerRef.current = nextTimer;
+      setTimer(nextTimer);
+    },
+    [dataRef, updateSettings],
+  );
+
+  const updateCustomDurations = useCallback(
+    (patch: {
+      focusMin?: number;
+      breakMin?: number;
+      longBreakMin?: number;
+      maxCycles?: number;
+    }) => {
+      const nextSettings: Settings = { ...dataRef.current.settings, ...patch };
+      updateSettings(patch);
+      const curr = timerRef.current;
+      const nextMaxCycles = patch.maxCycles ?? curr.maxCycles;
+      const nextTimer =
+        curr.status === 'idle' && curr.preset === 'custom'
+          ? (() => {
+              const totalSec = getPhaseDurationSeconds(curr.phase, 'custom', nextSettings);
+              return { ...curr, maxCycles: nextMaxCycles, totalSec, remainSec: totalSec };
+            })()
+          : { ...curr, maxCycles: nextMaxCycles };
+      timerRef.current = nextTimer;
+      setTimer(nextTimer);
+    },
+    [dataRef, updateSettings],
+  );
+
+  // Drift-free second-boundary-aligned tick loop (1 wakeup/sec instead of 4/sec polling)
+  useEffect(() => {
+    if (timer.status !== 'running') return;
+
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      const cur = timerRef.current;
+      if (cur.status !== 'running' || cur.endTimeMs === null) return;
+      const remainMs = Math.max(0, cur.endTimeMs - Date.now());
+      const msToNextSecond = remainMs <= 0 ? 16 : remainMs % 1000 || 1000;
+      const delay = Math.max(16, Math.min(1000, msToNextSecond));
+      timeoutId = setTimeout(step, delay);
+    };
+
+    const step = () => {
+      if (cancelled) return;
+      timeoutId = null;
+      const current = timerRef.current;
+      if (current.status !== 'running' || current.endTimeMs === null) return;
+
+      const { state, completed } = tickTimer(current, Date.now());
+      if (!completed) {
+        if (state !== current) {
+          timerRef.current = state;
+          setTimer(state);
+        }
+        scheduleNext();
+        return;
+      }
+
+      const completionKey = current.endTimeMs;
+      if (handledCompletionsRef.current.has(completionKey)) return;
+      handledCompletionsRef.current.add(completionKey);
+      if (handledCompletionsRef.current.size > 32) {
+        const oldest = handledCompletionsRef.current.values().next().value;
+        if (oldest !== undefined) handledCompletionsRef.current.delete(oldest);
+      }
+
+      const { settings } = dataRef.current;
+      const result = completeTimerPhase(current, settings);
+      timerRef.current = result.nextState;
+      setTimer(result.nextState);
+
+      if (result.recordedMinutes !== null) {
+        recordManualOrCompletedSession(
+          result.recordedMinutes,
+          current.sessionSubject || settings.lastSubject || '',
+        );
+      }
+
+      const completionOn = settings.completionSoundEnabled ?? settings.soundEnabled;
+      const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
+      if (current.phase === 'focus') {
+        if (completionOn) {
+          audioService.playCompletion(
+            settings.completionSoundId ?? DEFAULT_AUDIO_SETTINGS.completionSoundId,
+            settings.volume,
+            {
+              repeat: Boolean(settings.alarmRepeat),
+              onPlayingChange: setAlarmPlaying,
+            },
+          );
+        }
+      } else if (completionOn || startOn) {
+        audioService.playBreakEnd(settings.volume);
+      }
+
+      showToast(result.toastMessage);
+      rotateQuote();
+
+      if (settings.autostart) {
+        if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
+        autoStartTimerRef.current = setTimeout(() => {
+          const curSettings = dataRef.current.settings;
+          const next = startOrResumeTimer(
+            timerRef.current,
+            Date.now(),
+            curSettings.lastSubject || '',
+          );
+          timerRef.current = next;
+          setTimer(next);
+          if (curSettings.startSoundEnabled ?? curSettings.soundEnabled) {
+            audioService.playStart(
+              curSettings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
+              curSettings.volume,
+            );
+          }
+        }, 2500);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        step();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      if (timeoutId !== null) clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [
+    timer.status,
+    dataRef,
+    recordManualOrCompletedSession,
+    rotateQuote,
+    setAlarmPlaying,
+    showToast,
+  ]);
+
+  // Document title sync when timer is active
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (timer.status === 'running') {
+      document.title = `${formatTimerDisplay(timer.remainSec)} — OVERCLOCK`;
+    } else if (timer.status === 'paused') {
+      document.title = `⏸ ${formatTimerDisplay(timer.remainSec)} — OVERCLOCK`;
+    } else {
+      document.title = 'OVERCLOCK — Sistema de Estudio';
+    }
+  }, [timer.status, timer.remainSec]);
+
+  const timerValue = useMemo<OverclockTimerContextValue>(
+    () => ({
+      timer,
+      sessionObjective,
+      setSessionObjective,
+      currentQuote,
+      rotateQuote,
+      startTimer,
+      pauseActiveTimer,
+      resetCurrentPhase,
+      abortMission,
+      selectPreset,
+      updateCustomDurations,
+    }),
+    [
+      timer,
+      sessionObjective,
+      currentQuote,
+      rotateQuote,
+      startTimer,
+      pauseActiveTimer,
+      resetCurrentPhase,
+      abortMission,
+      selectPreset,
+      updateCustomDurations,
+    ],
+  );
+
+  return (
+    <TimerStatusContext.Provider value={timer.status}>
+      <OverclockTimerContext.Provider value={timerValue}>
+        {children}
+      </OverclockTimerContext.Provider>
+    </TimerStatusContext.Provider>
+  );
+}
+
 export function OverclockProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [data, setData] = useState<AppData>(() => createEmptyAppData());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [timer, setTimer] = useState<TimerState>(() => createInitialTimerState(DEFAULT_SETTINGS));
-  const [sessionObjective, setSessionObjective] = useState('');
-  const [currentQuote, setCurrentQuote] = useState('Iniciando sistema de enfoque');
   const [todayKey, setTodayKey] = useState<string>(() => toDateKey(new Date()));
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [alarmPlaying, setAlarmPlaying] = useState(false);
@@ -215,19 +569,13 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
   const [backgroundErrorId, setBackgroundErrorId] = useState<string | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoStartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataRef = useRef(data);
-  const timerRef = useRef(timer);
+  const timerSyncRef = useRef<((settings: Settings, pickQuote?: boolean) => void) | null>(null);
   const objectUrlsRef = useRef<Record<string, string>>({});
-  const handledCompletionsRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
-
-  useEffect(() => {
-    timerRef.current = timer;
-  }, [timer]);
 
   // Revoke any created Object URLs, clear timers, and stop audio on unmount
   useEffect(() => {
@@ -236,10 +584,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
-      }
-      if (autoStartTimerRef.current) {
-        clearTimeout(autoStartTimerRef.current);
-        autoStartTimerRef.current = null;
       }
       audioService.stopAll();
       Object.values(urlsMap).forEach((u) => {
@@ -268,14 +612,11 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       const repo = getBrowserRepository();
       const loaded = repo.loadAll();
       dataRef.current = loaded;
-      const initialTimer = createInitialTimerState(loaded.settings);
-      timerRef.current = initialTimer;
       const currentDayKey = toDateKey(new Date());
       setData(loaded);
-      setTimer(initialTimer);
+      timerSyncRef.current?.(loaded.settings, true);
       setTodayKey(currentDayKey);
       setNowMs(Date.now());
-      setCurrentQuote(pickRandomQuote(loaded.settings.customQuotes));
       setHydrated(true);
     });
     return () => {
@@ -858,7 +1199,9 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       const compOn = merged.completionSoundEnabled ?? merged.soundEnabled;
       merged.soundEnabled = Boolean(startOn || compOn);
       getBrowserRepository().saveSettings(merged);
-      return { ...prev, settings: merged };
+      const next = { ...prev, settings: merged };
+      dataRef.current = next;
+      return next;
     });
   }, []);
 
@@ -1074,223 +1417,6 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     previewStartSound();
   }, [previewStartSound]);
 
-  // --- QUOTES ---
-  const rotateQuote = useCallback(() => {
-    if (!dataRef.current.settings.showQuotes) return;
-    setCurrentQuote((prev) => pickRandomQuote(dataRef.current.settings.customQuotes, prev));
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    const id = setInterval(rotateQuote, 300_000);
-    return () => clearInterval(id);
-  }, [hydrated, rotateQuote]);
-
-  // --- TIMER ENGINE ---
-  const startTimer = useCallback(() => {
-    audioService.unlock();
-    audioService.stopAll();
-    setAlarmPlaying(false);
-
-    if (autoStartTimerRef.current) {
-      clearTimeout(autoStartTimerRef.current);
-      autoStartTimerRef.current = null;
-    }
-
-    const currentTimer = timerRef.current;
-    if (currentTimer.status === 'running') return;
-
-    const { settings } = dataRef.current;
-    const isFreshStart = currentTimer.status === 'idle';
-    const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
-
-    if (isFreshStart && startOn) {
-      audioService.playStart(
-        settings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
-        settings.volume,
-      );
-    }
-
-    if (isFreshStart) {
-      rotateQuote();
-    }
-
-    const next = startOrResumeTimer(currentTimer, Date.now(), settings.lastSubject || '');
-    timerRef.current = next;
-    setTimer(next);
-  }, [rotateQuote]);
-
-  const pauseActiveTimer = useCallback(() => {
-    const next = pauseTimer(timerRef.current, Date.now());
-    timerRef.current = next;
-    setTimer(next);
-    showToast('Sesión en pausa.');
-  }, [showToast]);
-
-  const resetCurrentPhase = useCallback(() => {
-    audioService.stopAll();
-    setAlarmPlaying(false);
-    if (autoStartTimerRef.current) {
-      clearTimeout(autoStartTimerRef.current);
-      autoStartTimerRef.current = null;
-    }
-    const next = resetTimerPhase(timerRef.current, dataRef.current.settings);
-    timerRef.current = next;
-    setTimer(next);
-    showToast('Fase reiniciada.');
-  }, [showToast]);
-
-  const abortMission = useCallback(() => {
-    audioService.stopAll();
-    setAlarmPlaying(false);
-    if (autoStartTimerRef.current) {
-      clearTimeout(autoStartTimerRef.current);
-      autoStartTimerRef.current = null;
-    }
-    const next = abortTimerCycle(timerRef.current, dataRef.current.settings);
-    timerRef.current = next;
-    setTimer(next);
-    showToast('Misión abortada. El cronómetro ha sido reiniciado.');
-  }, [showToast]);
-
-  const selectPreset = useCallback((preset: PresetId) => {
-    setData((prev) => {
-      const nextSettings: Settings = { ...prev.settings, preset };
-      getBrowserRepository().saveSettings(nextSettings);
-      const curr = timerRef.current;
-      const nextTimer =
-        curr.status !== 'idle'
-          ? { ...curr, preset }
-          : (() => {
-              const totalSec = getPhaseDurationSeconds('focus', preset, nextSettings);
-              return { ...curr, preset, phase: 'focus' as const, totalSec, remainSec: totalSec };
-            })();
-      timerRef.current = nextTimer;
-      setTimer(nextTimer);
-      return { ...prev, settings: nextSettings };
-    });
-  }, []);
-
-  const updateCustomDurations = useCallback(
-    (patch: {
-      focusMin?: number;
-      breakMin?: number;
-      longBreakMin?: number;
-      maxCycles?: number;
-    }) => {
-      setData((prev) => {
-        const nextSettings: Settings = { ...prev.settings, ...patch };
-        getBrowserRepository().saveSettings(nextSettings);
-        const curr = timerRef.current;
-        const nextMaxCycles = patch.maxCycles ?? curr.maxCycles;
-        const nextTimer =
-          curr.status === 'idle' && curr.preset === 'custom'
-            ? (() => {
-                const totalSec = getPhaseDurationSeconds(curr.phase, 'custom', nextSettings);
-                return { ...curr, maxCycles: nextMaxCycles, totalSec, remainSec: totalSec };
-              })()
-            : { ...curr, maxCycles: nextMaxCycles };
-        timerRef.current = nextTimer;
-        setTimer(nextTimer);
-        return { ...prev, settings: nextSettings };
-      });
-    },
-    [],
-  );
-
-  // Timestamp-driven tick loop — isolated from OverclockDataContext
-  useEffect(() => {
-    if (timer.status !== 'running') return;
-
-    const id = setInterval(() => {
-      const current = timerRef.current;
-      if (current.status !== 'running' || current.endTimeMs === null) return;
-
-      const { state, completed } = tickTimer(current, Date.now());
-      if (!completed) {
-        if (state !== current) {
-          timerRef.current = state;
-          setTimer(state);
-        }
-        return;
-      }
-
-      const completionKey = current.endTimeMs;
-      if (handledCompletionsRef.current.has(completionKey)) return;
-      handledCompletionsRef.current.add(completionKey);
-      if (handledCompletionsRef.current.size > 32) {
-        const oldest = handledCompletionsRef.current.values().next().value;
-        if (oldest !== undefined) handledCompletionsRef.current.delete(oldest);
-      }
-
-      const { settings } = dataRef.current;
-      const result = completeTimerPhase(current, settings);
-      timerRef.current = result.nextState;
-      setTimer(result.nextState);
-
-      if (result.recordedMinutes !== null) {
-        recordManualOrCompletedSession(
-          result.recordedMinutes,
-          current.sessionSubject || settings.lastSubject || '',
-        );
-      }
-
-      const completionOn = settings.completionSoundEnabled ?? settings.soundEnabled;
-      const startOn = settings.startSoundEnabled ?? settings.soundEnabled;
-      if (current.phase === 'focus') {
-        if (completionOn) {
-          audioService.playCompletion(
-            settings.completionSoundId ?? DEFAULT_AUDIO_SETTINGS.completionSoundId,
-            settings.volume,
-            {
-              repeat: Boolean(settings.alarmRepeat),
-              onPlayingChange: setAlarmPlaying,
-            },
-          );
-        }
-      } else if (completionOn || startOn) {
-        audioService.playBreakEnd(settings.volume);
-      }
-
-      showToast(result.toastMessage);
-      rotateQuote();
-
-      if (settings.autostart) {
-        if (autoStartTimerRef.current) clearTimeout(autoStartTimerRef.current);
-        autoStartTimerRef.current = setTimeout(() => {
-          const curSettings = dataRef.current.settings;
-          const next = startOrResumeTimer(
-            timerRef.current,
-            Date.now(),
-            curSettings.lastSubject || '',
-          );
-          timerRef.current = next;
-          setTimer(next);
-          if (curSettings.startSoundEnabled ?? curSettings.soundEnabled) {
-            audioService.playStart(
-              curSettings.startSoundId ?? DEFAULT_AUDIO_SETTINGS.startSoundId,
-              curSettings.volume,
-            );
-          }
-        }, 2500);
-      }
-    }, 250);
-
-    return () => clearInterval(id);
-  }, [timer.status, recordManualOrCompletedSession, rotateQuote, showToast]);
-
-  // Document title sync when timer is active
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    if (timer.status === 'running') {
-      document.title = `${formatTimerDisplay(timer.remainSec)} — OVERCLOCK`;
-    } else if (timer.status === 'paused') {
-      document.title = `⏸ ${formatTimerDisplay(timer.remainSec)} — OVERCLOCK`;
-    } else {
-      document.title = 'OVERCLOCK — Sistema de Estudio';
-    }
-  }, [timer.status, timer.remainSec]);
-
   // --- EXPORT / IMPORT / RESET ---
   const buildExportPayload = useCallback(() => {
     const current = dataRef.current;
@@ -1319,9 +1445,7 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       }
       dataRef.current = nextData;
       setData(nextData);
-      const nextTimer = createInitialTimerState(nextData.settings);
-      timerRef.current = nextTimer;
-      setTimer(nextTimer);
+      timerSyncRef.current?.(nextData.settings, false);
       showToast(
         mode === 'merge'
           ? '✓ DATOS COMBINADOS CORRECTAMENTE'
@@ -1450,45 +1574,23 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  const timerValue = useMemo<OverclockTimerContextValue>(
-    () => ({
-      timer,
-      sessionObjective,
-      setSessionObjective,
-      currentQuote,
-      rotateQuote,
-      startTimer,
-      pauseActiveTimer,
-      resetCurrentPhase,
-      abortMission,
-      selectPreset,
-      updateCustomDurations,
-    }),
-    [
-      timer,
-      sessionObjective,
-      currentQuote,
-      rotateQuote,
-      startTimer,
-      pauseActiveTimer,
-      resetCurrentPhase,
-      abortMission,
-      selectPreset,
-      updateCustomDurations,
-    ],
-  );
-
   return (
     <ToastActionContext.Provider value={showToast}>
       <ToastStateContext.Provider value={toastMessage}>
         <AlarmStateContext.Provider value={alarmPlaying}>
           <OverclockClockContext.Provider value={nowMs}>
             <OverclockDataContext.Provider value={dataValue}>
-              <TimerStatusContext.Provider value={timer.status}>
-                <OverclockTimerContext.Provider value={timerValue}>
-                  {children}
-                </OverclockTimerContext.Provider>
-              </TimerStatusContext.Provider>
+              <OverclockTimerProvider
+                hydrated={hydrated}
+                dataRef={dataRef}
+                timerSyncRef={timerSyncRef}
+                updateSettings={updateSettings}
+                recordManualOrCompletedSession={recordManualOrCompletedSession}
+                showToast={showToast}
+                setAlarmPlaying={setAlarmPlaying}
+              >
+                {children}
+              </OverclockTimerProvider>
             </OverclockDataContext.Provider>
           </OverclockClockContext.Provider>
         </AlarmStateContext.Provider>

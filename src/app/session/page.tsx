@@ -63,9 +63,12 @@ export default function SessionPage() {
     timerRef.current = timer;
   }, [timer]);
 
-  // Sync wall-clock ONLY when the displayed HH:MM ETA or midnight-crossing label actually changes.
-  // Eliminates 60 unnecessary full-page SVG re-renders per minute while idle/paused and double-renders while running.
+  // Sync wall-clock strictly on minute boundaries of the displayed ETA (at most 1 wakeup/min
+  // instead of a 1-second interval) and immediately on status transitions / tab focus.
   useEffect(() => {
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
     const syncIfEtaChanged = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       const now = Date.now();
@@ -82,13 +85,42 @@ export default function SessionPage() {
         return now;
       });
     };
-    const id = setInterval(syncIfEtaChanged, 1000);
-    document.addEventListener('visibilitychange', syncIfEtaChanged);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', syncIfEtaChanged);
+
+    const scheduleNextMinute = () => {
+      if (cancelled) return;
+      if (timeoutId !== null) clearTimeout(timeoutId);
+      const now = Date.now();
+      const t = timerRef.current;
+      // While running, ETA (`endTimeMs`) is constant so only midnight crossover can change it.
+      const referenceMs = t.status === 'running' ? now : getEstimatedCompletionMs(t, now);
+      const msToNextMinute = 60_000 - (referenceMs % 60_000);
+      const delay = Math.max(1000, Math.min(60_000, msToNextMinute + 25));
+      timeoutId = setTimeout(() => {
+        if (cancelled) return;
+        syncIfEtaChanged();
+        scheduleNextMinute();
+      }, delay);
     };
-  }, []);
+
+    // Sync asynchronously via microtask on status/duration transitions (avoids cascading setState in effect)
+    queueMicrotask(() => {
+      if (!cancelled) syncIfEtaChanged();
+    });
+    scheduleNextMinute();
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        syncIfEtaChanged();
+        scheduleNextMinute();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      cancelled = true;
+      if (timeoutId !== null) clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [timer.status, timer.pausedRemainMs, timer.totalSec]);
 
   const handleToggleAudioPopover = useCallback(() => {
     setAudioPopoverOpen((o) => !o);
@@ -178,14 +210,20 @@ export default function SessionPage() {
                 {Array.from({ length: timer.maxCycles }).map((_, idx) => {
                   const done = idx < timer.cycle;
                   const active = idx === timer.cycle && timer.phase === 'focus';
+                  const shouldPulse = active && timer.status === 'running';
                   return (
                     <span
                       key={idx}
-                      className="w-4 h-1.5 rounded-full border transition-all"
+                      className="w-4 h-1.5 rounded-full border transition-colors"
                       style={{
-                        backgroundColor: done ? 'var(--accent)' : 'var(--bg4)',
+                        backgroundColor: done
+                          ? 'var(--accent)'
+                          : active
+                            ? 'var(--accent-glow)'
+                            : 'var(--bg4)',
                         borderColor: done || active ? 'var(--accent)' : 'var(--border2)',
-                        animation: active ? 'pulseCycle 2s ease-in-out infinite' : undefined,
+                        boxShadow: shouldPulse ? '0 0 8px var(--accent-glow)' : undefined,
+                        animation: shouldPulse ? 'pulseCycle 2s ease-in-out 3' : undefined,
                       }}
                     />
                   );
@@ -195,7 +233,7 @@ export default function SessionPage() {
 
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg2)] border border-[var(--border)]">
               <span
-                className="oc-dot-live"
+                className={timer.status === 'running' ? 'oc-dot-live' : 'oc-dot-static'}
                 style={{
                   backgroundColor:
                     timer.status === 'paused' ? 'var(--amber)' : 'var(--green)',

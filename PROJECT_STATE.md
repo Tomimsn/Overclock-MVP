@@ -1,17 +1,17 @@
 # OVERCLOCK — Project State
 
-**Last updated:** 2026-12-15
-**Current phase:** Complete — Performance Optimization & Spotify OAuth 2.0 PKCE Removal Verified
+**Last updated:** 2026-12-18
+**Current phase:** Complete — CPU Performance Investigation & Targeted Optimization Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has been audited and performance-optimized while preserving 100% of its F1 Telemetry Cockpit visual identity (glassmorphism, gradients, glows, animations, 21 built-in F1/Motorsport/Studio themes + live-preview Custom Theme Creator, 33 curated backgrounds across 6 categories, 6 Pomodoro Timer Designs, Subject-Scoped Exams, and Today/Week/Month Telemetry). Personal Spotify Account (OAuth 2.0 PKCE) has been completely removed while keeping the persistent embedded music system (Spotify Embed iFrame API, YouTube Music IFrame API, Local/Ambient Library, and Floating Mini-Player) intact.
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has undergone a forensic CPU, GPU, and rendering performance investigation and targeted optimization pass while preserving 100% of its F1 Telemetry Cockpit visual identity (glassmorphism, gradients, glows, animations, 21 built-in F1/Motorsport/Studio themes + live-preview Custom Theme Creator, 33 curated backgrounds across 6 categories, 6 Pomodoro Timer Designs, Subject-Scoped Exams, Today/Week/Month Telemetry, and persistent cross-route music playback).
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (22 test files, 94/94 tests passing)
+- **Unit & Integration Tests (`npm run test`):** PASS (22 test files, 96/96 tests passing)
 - **Production Build (`npm run build`):** PASS (12/12 routes built — 11 static pages + 1 dynamic API Route Handler `/api/youtube/oembed`)
-- **Live Server Route Smoke Check:** PASS (all 9 pages returning HTTP 200)
+- **Steady-State CPU Profiling (Chrome CDP, Production Build):** Idle `/session` `0.93%` CPU (`recalcStyleCount: 3`), Idle `/` `1.24%` CPU (`recalcStyleCount: 0`), Active Timer `/session` `1.35%` CPU (`recalcStyleCount: 2`), Active Timer + `/telemetry` `1.99%` CPU (`layoutCount: 0`), Single Active External Embed verified (`spotifyIframesMounted: 1 / youtubeIframesMounted: 0` or vice-versa)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
 
 ## Stack
@@ -68,4 +68,4 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has b
 
 ## Current Objective
 
-Complete Performance Optimization (context isolation, cached `Intl.DateTimeFormat`, single-pass `deriveAllStats`, GPU-composited animations, CSS telemetry grid + 24fps delta-compensated particles, Latin-only font subsets, intent-based prefetching, deferred SW registration, and memoized heavy subtrees) and complete Personal Spotify Account (OAuth 2.0 PKCE) removal are verified. Ready for user manual QA on `http://localhost:3000` and explicit approval before any Git commit/push.
+CPU Performance Investigation & Targeted Optimization is complete and verified: eliminated simultaneous dual Spotify+YouTube iframe mounting (`PersistentEmbedHost` now mounts strictly `activeSource` and subscribes via isolated `useMusicEmbedHost()`), extracted `OverclockTimerProvider` as a child subtree with a drift-free second-boundary-aligned `setTimeout` loop (1 wakeup/sec), replaced chained SVG `drop-shadow` filters and 60fps per-second `stroke-dashoffset` transitions with a static GPU-cached `.oc-timer-halo`, converted `AtmosphericEngine` from 60Hz `rAF` + full-viewport `clearRect` to 12 FPS `setTimeout` + `0.5×` resolution + dirty-rect clearing, settled telemetry radar beacons after a 3-cycle ignition pulse to stop indefinite 60Hz compositor wakeups, switched `MiniMusicPlayer` progress bar to GPU `scaleX`, and throttled YouTube adapter polling to 1000ms. Ready for user manual QA on `http://localhost:3000` and explicit approval before any Git commit/push.

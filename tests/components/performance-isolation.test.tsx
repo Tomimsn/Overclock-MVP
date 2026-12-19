@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { PersistentEmbedHost } from '@/components/music/PersistentEmbedHost';
 import {
   deriveAllStats,
   deriveHeatmap,
@@ -10,19 +11,37 @@ import {
   deriveWeeklyBreakdown,
 } from '@/domain/stats';
 import type { Session, Subject } from '@/domain/types';
+import { audioService } from '@/services/audio';
+import { ambientAudioEngine } from '@/services/music-engine';
+import { spotifyAdapter, type SpotifyPlaybackUpdateEvent } from '@/services/spotify-adapter';
+import { youtubeAdapter } from '@/services/youtube-adapter';
+import { MusicProvider, useMusic, useMusicEmbedHost } from '@/state/MusicContext';
 import {
   OverclockProvider,
   useOverclockData,
+  useOverclockTimer,
   useToastAction,
   useToastMessage,
 } from '@/state/OverclockContext';
+import { STORAGE_KEYS } from '@/storage/keys';
 
 beforeEach(() => {
   window.localStorage.clear();
+  ambientAudioEngine.dispose();
+  spotifyAdapter.destroy();
+  youtubeAdapter.destroy();
+  delete window.__ocSpotifyIframeApi;
+  delete window.YT;
 });
 
 afterEach(() => {
   cleanup();
+  ambientAudioEngine.dispose();
+  spotifyAdapter.destroy();
+  youtubeAdapter.destroy();
+  delete window.__ocSpotifyIframeApi;
+  delete window.YT;
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -105,5 +124,210 @@ describe('Performance & Render Isolation Guarantees', () => {
     expect(all.streaks).toEqual(deriveStreaks(sessions, refDate, 'America/Argentina/Buenos_Aires'));
     expect(all.subjectStats).toEqual(deriveSubjectStatsMap(sessions));
     expect(all.subjectDistribution).toEqual(deriveSubjectDistribution(sessions, subjects));
+  });
+
+  it('isolates useOverclockData consumers from 1-second running Pomodoro timer ticks', async () => {
+    vi.spyOn(audioService, 'playStart').mockReturnValue(true);
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+
+    let dataConsumerRenders = 0;
+
+    function DataConsumer() {
+      useOverclockData();
+      dataConsumerRenders += 1;
+      return <div data-testid="data-tick-renders">{dataConsumerRenders}</div>;
+    }
+
+    function TimerDriver() {
+      const { timer, startTimer } = useOverclockTimer();
+      return (
+        <div>
+          <span data-testid="driver-remain">{timer.remainSec}</span>
+          <button type="button" onClick={startTimer}>
+            start
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <OverclockProvider>
+        <DataConsumer />
+        <TimerDriver />
+      </OverclockProvider>,
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(10);
+    });
+
+    const baselineRenders = dataConsumerRenders;
+    const initialSec = Number(screen.getByTestId('driver-remain').textContent);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'start' }));
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+
+    expect(Number(screen.getByTestId('driver-remain').textContent)).toBe(initialSec - 10);
+    expect(dataConsumerRenders).toBe(baselineRenders);
+  });
+
+  it('mounts ONLY the active external music iframe and isolates embed host from progress ticks', async () => {
+    let spotifyListener: ((ev: SpotifyPlaybackUpdateEvent) => void) | null = null;
+    const spotifyController = {
+      loadUri: vi.fn(),
+      play: vi.fn(),
+      resume: vi.fn(),
+      pause: vi.fn(),
+      togglePlay: vi.fn(),
+      seek: vi.fn(),
+      destroy: vi.fn(),
+      addListener: vi.fn((_ev: string, cb: (ev: SpotifyPlaybackUpdateEvent) => void) => {
+        spotifyListener = cb;
+      }),
+    };
+    const createController = vi.fn((_el, _opts, cb: (c: typeof spotifyController) => void) => {
+      cb(spotifyController);
+    });
+    window.__ocSpotifyIframeApi = { createController };
+
+    const ytPlayer = {
+      playVideo: vi.fn(),
+      pauseVideo: vi.fn(),
+      stopVideo: vi.fn(),
+      nextVideo: vi.fn(),
+      previousVideo: vi.fn(),
+      seekTo: vi.fn(),
+      setVolume: vi.fn(),
+      getVolume: vi.fn(() => 45),
+      mute: vi.fn(),
+      unMute: vi.fn(),
+      isMuted: vi.fn(() => false),
+      getCurrentTime: vi.fn(() => 0),
+      getDuration: vi.fn(() => 180),
+      getPlaylist: vi.fn(() => null),
+      getPlaylistIndex: vi.fn(() => 0),
+      getVideoData: vi.fn(() => ({ video_id: 'jfKfPfyJRdk', title: 'Lofi', author: 'Lofi' })),
+      cueVideoById: vi.fn(),
+      cuePlaylist: vi.fn(),
+      destroy: vi.fn(),
+    };
+    const PlayerCtor = vi.fn(function (
+      _el: HTMLElement | string,
+      cfg: { events?: { onReady?: (ev: { target: unknown }) => void } },
+    ) {
+      setTimeout(() => cfg.events?.onReady?.({ target: ytPlayer }), 0);
+      return ytPlayer;
+    });
+    window.YT = { Player: PlayerCtor as unknown as NonNullable<typeof window.YT>['Player'] };
+
+    // Both Spotify and YouTube saved in storage, but activeSource starts as 'ambient'
+    window.localStorage.setItem(
+      STORAGE_KEYS.music,
+      JSON.stringify({
+        activeSource: 'ambient',
+        activeSpotify: {
+          id: 'sp1',
+          provider: 'spotify',
+          kind: 'playlist',
+          title: 'Saved Spotify',
+          originalUrl: 'https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS',
+          embedUrl: 'https://open.spotify.com/embed/playlist/37i9dQZF1DX8Uebhn9wzrS',
+          spotifyUri: 'spotify:playlist:37i9dQZF1DX8Uebhn9wzrS',
+          embeddable: true,
+          addedAt: '2026-12-10T00:00:00Z',
+        },
+        activeYouTube: {
+          id: 'yt1',
+          provider: 'youtube',
+          kind: 'video',
+          title: 'Saved YT',
+          originalUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+          embedUrl: 'https://www.youtube.com/embed/jfKfPfyJRdk',
+          youtubeVideoId: 'jfKfPfyJRdk',
+          embeddable: true,
+          addedAt: '2026-12-10T00:00:00Z',
+        },
+      }),
+    );
+
+    let embedHostRenders = 0;
+    const EmbedHostSpy = React.memo(function EmbedHostSpy() {
+      const host = useMusicEmbedHost();
+      embedHostRenders += 1;
+      return <span data-testid="host-source">{host.activeSource}</span>;
+    });
+
+    function SourceSwitcher() {
+      const { setActiveSource, playback } = useMusic();
+      return (
+        <div>
+          <span data-testid="playback-sec">{Math.floor(playback.currentTimeSec)}</span>
+          <button type="button" onClick={() => setActiveSource('spotify')}>
+            to-spotify
+          </button>
+          <button type="button" onClick={() => setActiveSource('youtube')}>
+            to-youtube
+          </button>
+          <button type="button" onClick={() => setActiveSource('ambient')}>
+            to-ambient
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <OverclockProvider>
+        <MusicProvider>
+          <PersistentEmbedHost />
+          <EmbedHostSpy />
+          <SourceSwitcher />
+        </MusicProvider>
+      </OverclockProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('host-source')).toHaveTextContent('ambient');
+    });
+
+    // Zero external iframes mounted while on ambient!
+    expect(createController).not.toHaveBeenCalled();
+    expect(PlayerCtor).not.toHaveBeenCalled();
+
+    // Switch to Spotify -> ONLY Spotify mounts (zero YouTube!)
+    fireEvent.click(screen.getByRole('button', { name: 'to-spotify' }));
+    await waitFor(() => {
+      expect(createController).toHaveBeenCalledTimes(1);
+    });
+    expect(PlayerCtor).not.toHaveBeenCalled();
+
+    // 10 consecutive 1-second Spotify progress ticks must NOT re-render useMusicEmbedHost()
+    const hostRendersBeforeTicks = embedHostRenders;
+    for (let sec = 1; sec <= 10; sec++) {
+      act(() => {
+        spotifyListener?.({
+          data: { isPaused: false, position: sec * 1000, duration: 180_000 },
+        });
+      });
+    }
+    expect(screen.getByTestId('playback-sec')).toHaveTextContent('10');
+    expect(embedHostRenders).toBe(hostRendersBeforeTicks);
+
+    // Switch to YouTube -> Spotify is destroyed cleanly, ONLY YouTube mounts!
+    fireEvent.click(screen.getByRole('button', { name: 'to-youtube' }));
+    await waitFor(() => {
+      expect(PlayerCtor).toHaveBeenCalledTimes(1);
+    });
+    expect(spotifyController.destroy).toHaveBeenCalledTimes(1);
+
+    // Switch back to Ambient -> YouTube is destroyed cleanly!
+    fireEvent.click(screen.getByRole('button', { name: 'to-ambient' }));
+    await waitFor(() => {
+      expect(ytPlayer.destroy).toHaveBeenCalledTimes(1);
+    });
   });
 });

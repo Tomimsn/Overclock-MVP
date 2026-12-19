@@ -117,12 +117,14 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
       data-testid="mini-music-player"
       className="fixed bottom-[66px] md:bottom-4 left-2.5 right-2.5 md:left-auto md:right-5 md:w-[410px] z-[90] rounded-[12px] border border-[var(--border2)] bg-[var(--bg2)]/95 backdrop-blur-xl shadow-2xl overflow-hidden"
     >
-      {/* Top Progress Accent Line */}
-      <div className="h-[3px] w-full bg-[var(--bg4)] relative">
+      {/* Top Progress Accent Line (GPU-composited scaleX avoids 1Hz layout recalculations) */}
+      <div className="h-[3px] w-full bg-[var(--bg4)] relative overflow-hidden">
         <div
-          className="h-full transition-all duration-300"
+          className="h-full w-full"
           style={{
-            width: `${progressPct}%`,
+            transform: `scaleX(${progressPct / 100})`,
+            transformOrigin: 'left center',
+            transition: 'transform 0.25s linear',
             background: isAmbient ? currentTrack.artworkAccent : 'var(--accent)',
           }}
         />
@@ -202,6 +204,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
             background: isAmbient
               ? currentTrack.artworkGradient
               : 'linear-gradient(135deg, var(--bg3), var(--bg4))',
+            contain: 'layout paint',
           }}
         >
           {playback.artworkUrl ? (
@@ -215,7 +218,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
           ) : (
             <Disc3
               size={18}
-              className={`text-[var(--accent)] ${playback.isPlaying ? 'animate-spin' : ''}`}
+              className={`text-[var(--accent)] ${playback.isPlaying ? 'animate-spin will-change-transform' : ''}`}
               style={{ animationDuration: '6s' }}
             />
           )}

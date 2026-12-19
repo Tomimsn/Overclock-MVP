@@ -318,7 +318,7 @@ class YouTubeAdapter {
     this.pollTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       this.syncMetadataFromPlayer();
-    }, 500);
+    }, 1000);
   }
 
   private stopPolling(): void {

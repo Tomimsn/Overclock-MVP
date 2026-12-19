@@ -117,7 +117,16 @@ export interface MusicContextValue {
   previewDucking: () => void;
 }
 
+export interface MusicEmbedHostContextValue {
+  hydrated: boolean;
+  activeSource: MusicSource;
+  activeSpotify: SavedExternalItem | null;
+  activeYouTube: SavedExternalItem | null;
+  embedDocks: { spotify: HTMLElement | null; youtube: HTMLElement | null };
+}
+
 const MusicContext = createContext<MusicContextValue | null>(null);
+const MusicEmbedHostContext = createContext<MusicEmbedHostContextValue | null>(null);
 
 export function MusicProvider({ children }: { children: React.ReactNode }) {
   // Isolated subscriptions: MusicProvider ONLY reacts to alarm ducking flips (never sessions/notes/themes/clock)
@@ -240,9 +249,16 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Enrich active YouTube item with official public oEmbed metadata (title, channel, thumbnail)
+  // Enrich active YouTube item with official public oEmbed metadata only when YouTube is active
   useEffect(() => {
-    if (!hydrated || !prefs.activeYouTube?.embeddable || typeof fetch !== 'function') return;
+    if (
+      !hydrated ||
+      prefs.activeSource !== 'youtube' ||
+      !prefs.activeYouTube?.embeddable ||
+      typeof fetch !== 'function'
+    ) {
+      return;
+    }
     const url = prefs.activeYouTube.originalUrl;
     let cancelled = false;
     void fetch(`/api/youtube/oembed?url=${encodeURIComponent(url)}`, { cache: 'no-store' })
@@ -261,7 +277,13 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, prefs.activeYouTube?.id, prefs.activeYouTube?.embeddable, prefs.activeYouTube?.originalUrl]);
+  }, [
+    hydrated,
+    prefs.activeSource,
+    prefs.activeYouTube?.id,
+    prefs.activeYouTube?.embeddable,
+    prefs.activeYouTube?.originalUrl,
+  ]);
 
   const allTracks = useMemo<AmbientTrack[]>(() => {
     const uploaded = prefs.uploadedTracks.map(uploadedMetaToAmbientTrack);
@@ -1167,7 +1189,34 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <MusicContext.Provider value={value}>{children}</MusicContext.Provider>;
+  const embedHostValue = useMemo<MusicEmbedHostContextValue>(
+    () => ({
+      hydrated,
+      activeSource: prefs.activeSource,
+      activeSpotify: prefs.activeSpotify,
+      activeYouTube: prefs.activeYouTube,
+      embedDocks,
+    }),
+    [hydrated, prefs.activeSource, prefs.activeSpotify, prefs.activeYouTube, embedDocks],
+  );
+
+  return (
+    <MusicEmbedHostContext.Provider value={embedHostValue}>
+      <MusicContext.Provider value={value}>{children}</MusicContext.Provider>
+    </MusicEmbedHostContext.Provider>
+  );
+}
+
+/**
+ * Isolated selector for PersistentEmbedHost so 1-second playback progress ticks
+ * (ambient, Spotify, YouTube `currentTimeSec`) never re-render the root iframe host.
+ */
+export function useMusicEmbedHost(): MusicEmbedHostContextValue {
+  const ctx = useContext(MusicEmbedHostContext);
+  if (!ctx) {
+    throw new Error('useMusicEmbedHost must be used within a MusicProvider');
+  }
+  return ctx;
 }
 
 export function useMusic(): MusicContextValue {

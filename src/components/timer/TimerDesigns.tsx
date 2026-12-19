@@ -188,7 +188,8 @@ function RacingGaugeTimer(props: TimerViewProps) {
 
         {/* Center Racing Tachometer */}
         <div className="relative mx-auto w-[276px] h-[276px] sm:w-[332px] sm:h-[332px] order-1 md:order-2">
-          <svg viewBox="0 0 260 260" fill="none" className="w-full h-full oc-timer-svg">
+          <div className="oc-timer-halo" aria-hidden="true" />
+          <svg viewBox="0 0 260 260" fill="none" className="relative w-full h-full oc-timer-svg">
             <defs>
               <linearGradient id="oc-racing-gauge-grad" x1="0%" y1="100%" x2="100%" y2="0%">
                 <stop offset="0%" stopColor="var(--accent)" />
@@ -229,9 +230,13 @@ function RacingGaugeTimer(props: TimerViewProps) {
               stroke={timer.phase === 'focus' ? 'url(#oc-racing-gauge-grad)' : phaseColor}
               strokeWidth="12"
               strokeLinecap="round"
-              strokeDasharray={`${activeArc} 710`}
+              strokeDasharray={`${Math.round(activeArc * 2) / 2} 710`}
               transform="rotate(135 130 130)"
-              style={{ transition: 'stroke-dasharray 0.35s linear, stroke 0.4s ease' }}
+              style={
+                timer.status === 'running'
+                  ? undefined
+                  : { transition: 'stroke-dasharray 0.35s linear, stroke 0.4s ease' }
+              }
             />
 
             {/* Scale labels */}
@@ -422,7 +427,8 @@ function TelemetryRingTimer(props: TimerViewProps) {
     >
       {/* Minimalist Thicker Telemetry Ring */}
       <div className="relative w-[280px] h-[280px] sm:w-[356px] sm:h-[356px] my-2">
-        <svg viewBox="0 0 260 260" fill="none" className="w-full h-full oc-timer-svg">
+        <div className="oc-timer-halo" aria-hidden="true" />
+        <svg viewBox="0 0 260 260" fill="none" className="relative w-full h-full oc-timer-svg">
           <defs>
             <linearGradient id="oc-telemetry-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="var(--accent)" />
@@ -445,9 +451,13 @@ function TelemetryRingTimer(props: TimerViewProps) {
             strokeLinecap="round"
             fill="none"
             strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
+            strokeDashoffset={Math.round(dashOffset * 2) / 2}
             transform="rotate(-90 130 130)"
-            style={{ transition: 'stroke-dashoffset 0.35s linear, stroke 0.4s ease' }}
+            style={
+              timer.status === 'running'
+                ? undefined
+                : { transition: 'stroke-dashoffset 0.35s linear, stroke 0.4s ease' }
+            }
           />
         </svg>
 
@@ -654,9 +664,13 @@ function PitWallTimer(props: TimerViewProps) {
                 stroke={timer.phase === 'focus' ? 'url(#oc-pitwall-grad)' : phaseColor}
                 strokeWidth="10"
                 strokeLinecap="round"
-                strokeDasharray={`${activeArc} 600`}
+                strokeDasharray={`${Math.round(activeArc * 2) / 2} 600`}
                 transform="rotate(150 110 112)"
-                style={{ transition: 'stroke-dasharray 0.35s linear' }}
+                style={
+                  timer.status === 'running'
+                    ? undefined
+                    : { transition: 'stroke-dasharray 0.35s linear' }
+                }
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center pt-5 text-center">
@@ -1088,8 +1102,12 @@ function PerformanceArcTimer(props: TimerViewProps) {
             strokeWidth="12"
             strokeLinecap="round"
             strokeDasharray={semiLen}
-            strokeDashoffset={semiLen - activeSemi}
-            style={{ transition: 'stroke-dashoffset 0.35s linear' }}
+            strokeDashoffset={Math.round((semiLen - activeSemi) * 2) / 2}
+            style={
+              timer.status === 'running'
+                ? undefined
+                : { transition: 'stroke-dashoffset 0.35s linear' }
+            }
           />
 
           {/* Percentage markers */}
@@ -1309,7 +1327,8 @@ function HybridCockpitTimer(props: TimerViewProps) {
 
         {/* Center Hybrid Instrument */}
         <div className="relative mx-auto w-[274px] h-[274px] sm:w-[318px] sm:h-[318px] order-1 md:order-2">
-          <svg viewBox="0 0 260 260" fill="none" className="w-full h-full oc-timer-svg">
+          <div className="oc-timer-halo" aria-hidden="true" />
+          <svg viewBox="0 0 260 260" fill="none" className="relative w-full h-full oc-timer-svg">
             <defs>
               <linearGradient id="oc-hybrid-grad" x1="0%" y1="100%" x2="100%" y2="0%">
                 <stop offset="0%" stopColor="var(--accent)" />
@@ -1347,9 +1366,13 @@ function HybridCockpitTimer(props: TimerViewProps) {
               stroke={timer.phase === 'focus' ? 'url(#oc-hybrid-grad)' : phaseColor}
               strokeWidth="12"
               strokeLinecap="round"
-              strokeDasharray={`${activeArc} 700`}
+              strokeDasharray={`${Math.round(activeArc * 2) / 2} 700`}
               transform="rotate(130 130 130)"
-              style={{ transition: 'stroke-dasharray 0.35s linear' }}
+              style={
+                timer.status === 'running'
+                  ? undefined
+                  : { transition: 'stroke-dasharray 0.35s linear' }
+              }
             />
           </svg>
 
