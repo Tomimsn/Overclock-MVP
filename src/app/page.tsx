@@ -11,6 +11,7 @@ import {
   Target,
   Zap,
 } from 'lucide-react';
+import { OverclockLogo } from '@/components/brand/OverclockLogo';
 import { SubjectDistributionChart } from '@/components/charts/TelemetryCharts';
 import { ExamCountdown } from '@/components/exams/ExamCountdown';
 import { HudHeader, Panel, ProgressBar, StatCard, Tag } from '@/components/ui/Primitives';
@@ -81,8 +82,8 @@ const UpcomingExamsSection = React.memo(function UpcomingExamsSection({
                 key={exam.id}
                 href={targetHref}
                 prefetch={false}
-                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--bg2)] px-4 py-3 hover:border-[var(--border2)] transition-colors ${
-                  status === 'today-state' ? 'bg-[var(--amber-glow)]' : ''
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] oc-glass-pill px-4 py-3 hover:border-[var(--border2)] transition-colors ${
+                  status === 'today-state' ? '!bg-[var(--amber-glow)]' : ''
                 }`}
                 style={{ borderLeft: `3px solid ${color}` }}
               >
@@ -192,6 +193,14 @@ export default function HomePage() {
 
   return (
     <div className="max-w-[1320px] mx-auto space-y-5">
+      {/* Compact Brand Cockpit Identity Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--border)]">
+        <OverclockLogo variant="full" size={22} />
+        <span className="font-mono-oc text-[10px] uppercase tracking-[1.6px] text-[var(--text3)]">
+          TELEMETRY COCKPIT · {theme.name}
+        </span>
+      </div>
+
       <HudHeader
         title="RESUMEN"
         accent="DE HOY"
@@ -199,7 +208,7 @@ export default function HomePage() {
         right={
           <>
             <div
-              className="flex items-center gap-2 rounded-full border border-[var(--border2)] px-3.5 py-1.5 bg-[var(--bg2)] shadow-sm"
+              className="flex items-center gap-2 rounded-full oc-glass-pill px-3.5 py-1.5 shadow-sm"
               title={`Récord histórico: ${telemetry.streaks.longestStreak} días`}
             >
               <Zap size={14} className="text-[var(--amber)] shrink-0" />

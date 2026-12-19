@@ -1,6 +1,12 @@
-const CACHE_NAME = 'overclock-static-v2';
+const CACHE_NAME = 'overclock-static-v3';
 // Precache only the core shell; additional routes and static chunks cache on demand via the fetch handler.
-const CORE_ASSETS = ['/', '/manifest.webmanifest', '/icon.svg'];
+const CORE_ASSETS = [
+  '/',
+  '/manifest.webmanifest',
+  '/favicon.svg',
+  '/favicon-32x32.png',
+  '/icon.svg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -38,8 +44,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for static build assets
-  if (url.pathname.startsWith('/_next/static/') || url.pathname === '/icon.svg') {
+  // Cache-first for static build assets and brand icons
+  if (
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.startsWith('/brand/') ||
+    url.pathname === '/icon.svg' ||
+    url.pathname === '/favicon.svg' ||
+    url.pathname === '/favicon.ico' ||
+    url.pathname === '/favicon-32x32.png' ||
+    url.pathname === '/favicon-16x16.png' ||
+    url.pathname === '/apple-touch-icon.png'
+  ) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

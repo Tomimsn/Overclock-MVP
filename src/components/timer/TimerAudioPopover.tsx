@@ -66,10 +66,7 @@ export function TimerAudioPopover({
       ref={panelRef}
       role="dialog"
       aria-label="Ajustes rápidos de sonido del temporizador"
-      className="w-[300px] sm:w-[320px] rounded-[12px] border border-[var(--border2)] bg-[var(--bg2)] p-4 shadow-2xl z-50 text-left backdrop-blur-md"
-      style={{
-        boxShadow: '0 18px 48px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
-      }}
+      className="w-[300px] sm:w-[320px] rounded-[12px] oc-glass-floating p-4 z-50 text-left"
     >
       <div className="flex items-center justify-between border-b border-[var(--border)] pb-2 mb-3">
         <div className="flex items-center gap-2 font-hud text-[11px] font-extrabold tracking-[2px] uppercase text-[var(--text)]">

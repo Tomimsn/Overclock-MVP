@@ -14,6 +14,7 @@ import {
   PenLine,
   Settings,
 } from 'lucide-react';
+import { OverclockLogo } from '@/components/brand/OverclockLogo';
 import { useTimerStatus } from '@/state/OverclockContext';
 
 const NAV_ITEMS = [
@@ -47,13 +48,16 @@ export const Sidebar = React.memo(function Sidebar() {
   return (
     <nav className="oc-sidebar" aria-label="Navegación principal">
       <div className="oc-sidebar-logo">
-        <span className="inline-flex items-center gap-1" aria-hidden="true">
-          <span className="inline-flex gap-[2px] -skew-x-[16deg]">
-            <span className="w-[3px] h-[16px] rounded-[1px] bg-[var(--accent)]" />
-            <span className="w-[3px] h-[16px] rounded-[1px] bg-[var(--accent2)] opacity-90" />
-          </span>
-        </span>
-        <span className="oc-logo-text sr-only">OC</span>
+        <Link
+          href="/"
+          prefetch={false}
+          aria-label="OVERCLOCK — Inicio"
+          title="OVERCLOCK"
+          className="inline-flex items-center justify-center rounded-[10px] p-1.5 transition-transform duration-200 hover:scale-105 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        >
+          <OverclockLogo variant="symbol" size={26} />
+        </Link>
+        <span className="oc-logo-text sr-only">OVERCLOCK</span>
       </div>
 
       <div className="oc-nav-track flex flex-col items-center w-full py-2.5">

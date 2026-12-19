@@ -95,7 +95,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
           type="button"
           onClick={() => setCollapsed(false)}
           aria-label="Expandir reproductor de música"
-          className="flex items-center gap-2 rounded-full border border-[var(--border2)] bg-[var(--bg2)]/95 backdrop-blur-xl px-3.5 py-2 shadow-lg hover:border-[var(--accent)] cursor-pointer transition-colors"
+          className="flex items-center gap-2 rounded-full oc-glass-floating px-3.5 py-2 hover:border-[var(--accent)] cursor-pointer transition-colors"
         >
           <span className="relative flex items-center justify-center">
             <Music size={14} className="text-[var(--accent)]" />
@@ -115,7 +115,7 @@ export const MiniMusicPlayer = React.memo(function MiniMusicPlayer() {
     <aside
       aria-label="Reproductor de música compacto"
       data-testid="mini-music-player"
-      className="fixed bottom-[66px] md:bottom-4 left-2.5 right-2.5 md:left-auto md:right-5 md:w-[410px] z-[90] rounded-[12px] border border-[var(--border2)] bg-[var(--bg2)]/95 backdrop-blur-xl shadow-2xl overflow-hidden"
+      className="fixed bottom-[66px] md:bottom-4 left-2.5 right-2.5 md:left-auto md:right-5 md:w-[410px] z-[90] rounded-[12px] oc-glass-floating overflow-hidden"
     >
       {/* Top Progress Accent Line (GPU-composited scaleX avoids 1Hz layout recalculations) */}
       <div className="h-[3px] w-full bg-[var(--bg4)] relative overflow-hidden">

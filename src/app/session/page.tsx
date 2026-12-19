@@ -178,7 +178,7 @@ export default function SessionPage() {
         {/* Top Row: Subject, Cycles, Live Status, Config Menu */}
         <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 bg-[var(--bg2)] border border-[var(--border)] rounded-full px-3.5 py-1.5">
+            <div className="flex items-center gap-2 oc-glass-pill rounded-full px-3.5 py-1.5">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: selectedSubject?.color || 'var(--accent)' }}
@@ -204,7 +204,7 @@ export default function SessionPage() {
           </div>
 
           <div className="flex items-center gap-3.5">
-            <div className="px-3 py-1.5 rounded-full bg-[var(--bg2)] border border-[var(--border)] flex items-center gap-2">
+            <div className="px-3 py-1.5 rounded-full oc-glass-pill flex items-center gap-2">
               <span className="oc-label">CICLO</span>
               <div className="flex items-center gap-1" aria-label={`Ciclo ${timer.cycle} de ${timer.maxCycles}`}>
                 {Array.from({ length: timer.maxCycles }).map((_, idx) => {
@@ -231,7 +231,7 @@ export default function SessionPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg2)] border border-[var(--border)]">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full oc-glass-pill">
               <span
                 className={timer.status === 'running' ? 'oc-dot-live' : 'oc-dot-static'}
                 style={{
@@ -262,7 +262,7 @@ export default function SessionPage() {
               </button>
 
               {menuOpen && (
-                <div className="absolute right-0 top-12 w-[284px] bg-[var(--bg2)] border border-[var(--border2)] rounded-[12px] p-4 shadow-2xl z-50 backdrop-blur-md">
+                <div className="absolute right-0 top-12 w-[284px] oc-glass-floating rounded-[12px] p-4 z-50">
                   <div className="oc-label text-[var(--text2)] border-b border-[var(--border)] pb-2 mb-3">
                     MODO DE SESIÓN
                   </div>

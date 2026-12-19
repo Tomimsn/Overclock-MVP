@@ -189,7 +189,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-[500] flex items-center justify-center bg-black/75 backdrop-blur-[6px] p-4"
+      className="fixed inset-0 z-[500] flex items-center justify-center bg-black/72 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -198,10 +198,9 @@ export function Modal({
       }}
     >
       <div
-        className="relative w-full max-h-[90vh] overflow-y-auto rounded-[12px] border border-[var(--border2)] p-6 shadow-2xl"
+        className="relative w-full max-h-[90vh] overflow-y-auto rounded-[12px] oc-glass-floating p-6"
         style={{
           maxWidth,
-          background: 'var(--bg2)',
         }}
       >
         <div className="font-hud text-[15px] font-extrabold tracking-[2px] uppercase text-[var(--text)] border-b border-[var(--border)] pb-2.5 mb-5 flex items-center gap-2">
@@ -219,8 +218,10 @@ export function Toast({ message }: { message: string | null }) {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-[126px] md:bottom-[104px] right-4 md:right-5 z-[1000] rounded-[10px] border border-[var(--border2)] border-l-4 border-l-[var(--accent)] bg-[var(--bg2)]/95 px-4 py-2.5 font-mono-oc text-[11px] text-[var(--text)] shadow-2xl transition-opacity duration-200 pointer-events-none max-w-[calc(100vw-32px)] ${
-        message ? 'opacity-100 translate-y-0 backdrop-blur-md' : 'opacity-0 translate-y-2'
+      className={`fixed bottom-[126px] md:bottom-[104px] right-4 md:right-5 z-[1000] rounded-[10px] border border-l-4 border-l-[var(--accent)] px-4 py-2.5 font-mono-oc text-[11px] text-[var(--text)] transition-opacity duration-200 pointer-events-none max-w-[calc(100vw-32px)] ${
+        message
+          ? 'opacity-100 translate-y-0 oc-glass-floating'
+          : 'opacity-0 translate-y-2 border-[var(--border2)] bg-[var(--bg2)]'
       }`}
     >
       {message}
