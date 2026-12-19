@@ -7,6 +7,7 @@ import {
   Activity,
   BookOpen,
   Calendar,
+  CheckSquare,
   Clock,
   Home,
   Music,
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { href: '/music', label: 'MÚSICA', icon: Music },
   { href: '/telemetry', label: 'TELEMETRÍA', icon: Activity },
   { href: '/subjects', label: 'MATERIAS Y EXÁMENES', icon: BookOpen },
+  { href: '/todo', label: 'TAREAS (TO-DO)', icon: CheckSquare },
   { href: '/dump', label: 'DESCARGA MENTAL', icon: PenLine },
   { href: '/calendar', label: 'CALENDARIO', icon: Calendar },
 ] as const;

@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   exams: 'oc_exams',
   examNotes: 'oc_exam_notes',
   music: 'oc_music',
+  todos: 'oc_todos',
 } as const;
 
 export type StorageKeyName = keyof typeof STORAGE_KEYS;

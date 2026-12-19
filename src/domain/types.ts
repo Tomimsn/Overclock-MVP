@@ -38,10 +38,42 @@ export interface Subject {
 export interface DumpNote {
   id: string;
   text: string;
+  /** Original creation epoch ms — NEVER reset when editing; `0` denotes missing/invalid timestamp. */
   timestamp: number;
+  /** Last modification epoch ms (optional, display only — NEVER used for expiration). */
+  updatedAt?: number;
   pinned: boolean;
   explore: boolean;
   completed: boolean;
+  /** Soft-deletion epoch ms when moved to lightweight recovery trash. Undefined when active. */
+  deletedAt?: number;
+  /** Origin of soft-deletion ('auto-cleanup' | 'manual'). */
+  deletedReason?: 'auto-cleanup' | 'manual';
+}
+
+export type TodoPriority = 'low' | 'normal' | 'high';
+export type TodoStatus = 'pending' | 'completed';
+export type TodoViewFilter = 'all' | 'today' | 'upcoming' | 'completed';
+
+/** Personal actionable To-Do task. Storage key: `oc_todos` (array). */
+export interface TodoTask {
+  id: string;
+  title: string;
+  description: string;
+  /** Optional local calendar due date `YYYY-MM-DD`, or `''` when unset. */
+  dueDate: string;
+  priority: TodoPriority;
+  status: TodoStatus;
+  /** Optional associated subject id (`''` when unassociated). */
+  subjectId: string;
+  /** Original creation ISO-8601 timestamp. */
+  createdAt: string;
+  /** Last update ISO-8601 timestamp. */
+  updatedAt: string;
+  /** Completion ISO-8601 timestamp, or `null` while pending. */
+  completedAt: string | null;
+  /** Source Brain Dump note id when converted (prevents unintended duplicate conversion). */
+  sourceDumpNoteId?: string;
 }
 
 export type ExamStatus = 'pending' | 'prepared' | 'completed' | 'approved' | 'failed';
@@ -171,6 +203,11 @@ export interface Settings {
   dailyGoalMinutes?: number;
   /** Selected visual timer design in /session. Defaults to 'telemetry-ring'. */
   timerDesign?: TimerDesignId;
+  /**
+   * Automatic cleanup retention for unpinned Brain Dump notes (in days).
+   * Defaults to 7. `null` disables automatic expiration ("Never").
+   */
+  dumpRetentionDays?: number | null;
 }
 
 export interface LegacyStats {
@@ -191,6 +228,7 @@ export interface AppData {
   sessions: Session[];
   subjects: Subject[];
   notes: DumpNote[];
+  todos: TodoTask[];
   settings: Settings;
   achievements: string[];
   exams: Exam[];

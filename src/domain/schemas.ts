@@ -3,6 +3,11 @@
  */
 import { z } from 'zod';
 import {
+  DEFAULT_DUMP_RETENTION_DAYS,
+  DUMP_CUSTOM_RETENTION_LIMITS,
+  normalizeDumpRetentionDays,
+} from './brain-dump';
+import {
   BACKGROUNDS,
   DAILY_GOAL_LIMITS,
   DEFAULT_AUDIO_SETTINGS,
@@ -24,6 +29,7 @@ import type {
   Session,
   Settings,
   Subject,
+  TodoTask,
 } from './types';
 
 export const BACKUP_VERSION = '1.0.0';
@@ -105,10 +111,40 @@ export const subjectSchema = z.object({
 export const dumpNoteSchema = z.object({
   id: z.string().min(1),
   text: z.string().min(1).max(2000),
-  timestamp: z.number().finite().catch(() => Date.now()),
+  // Missing or invalid timestamps safely normalize to 0 (sentinel: never treated as expired)
+  timestamp: z.number().finite().catch(0),
+  updatedAt: z.number().finite().optional().catch(undefined),
   pinned: z.boolean().catch(false),
   explore: z.boolean().catch(false),
   completed: z.boolean().catch(false),
+  deletedAt: z.number().finite().optional().catch(undefined),
+  deletedReason: z.enum(['auto-cleanup', 'manual']).optional().catch(undefined),
+});
+
+export const todoPrioritySchema = z.enum(['low', 'normal', 'high']).catch('normal');
+export const todoStatusSchema = z.enum(['pending', 'completed']).catch('pending');
+
+export const todoTaskSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(2000).catch(''),
+  dueDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .catch(''),
+  priority: todoPrioritySchema,
+  status: todoStatusSchema,
+  subjectId: z.string().catch(''),
+  createdAt: z
+    .string()
+    .min(1)
+    .catch(() => new Date().toISOString()),
+  updatedAt: z
+    .string()
+    .min(1)
+    .catch(() => new Date().toISOString()),
+  completedAt: z.union([z.string(), z.null()]).catch(null),
+  sourceDumpNoteId: z.string().min(1).optional().catch(undefined),
 });
 
 export const examStatusSchema = z
@@ -180,6 +216,17 @@ export const settingsSchema = z
       .max(DAILY_GOAL_LIMITS.max)
       .optional(),
     timerDesign: timerDesignSchema.optional(),
+    dumpRetentionDays: z
+      .union([
+        z
+          .number()
+          .finite()
+          .min(DUMP_CUSTOM_RETENTION_LIMITS.min)
+          .max(DUMP_CUSTOM_RETENTION_LIMITS.max),
+        z.null(),
+      ])
+      .optional()
+      .catch(undefined),
   })
   .passthrough();
 
@@ -255,6 +302,10 @@ export function normalizeSettings(raw: unknown): Settings {
         ? Math.round(input.dailyGoalMinutes)
         : DEFAULT_DAILY_GOAL_MINUTES,
     timerDesign: input.timerDesign ?? DEFAULT_TIMER_DESIGN,
+    dumpRetentionDays:
+      input.dumpRetentionDays === undefined
+        ? DEFAULT_DUMP_RETENTION_DAYS
+        : normalizeDumpRetentionDays(input.dumpRetentionDays),
   };
 }
 
@@ -347,6 +398,7 @@ export function parseBackupJson(rawText: string): BackupParseResult {
   const sessionsRes = parseArraySafe(rawData.sessions, sessionSchema);
   const subjectsRes = parseArraySafe(rawData.subjects, subjectSchema);
   const notesRes = parseArraySafe(rawData.notes, dumpNoteSchema);
+  const todosRes = parseArraySafe(rawData.todos, todoTaskSchema);
   const examsRes = parseArraySafe(rawData.exams, examSchema);
   const examNotesRes = parseArraySafe(rawData.examNotes, examNoteSchema);
 
@@ -360,6 +412,7 @@ export function parseBackupJson(rawText: string): BackupParseResult {
     sessionsRes.dropped +
     subjectsRes.dropped +
     notesRes.dropped +
+    todosRes.dropped +
     examsRes.dropped +
     examNotesRes.dropped;
 
@@ -370,6 +423,7 @@ export function parseBackupJson(rawText: string): BackupParseResult {
         sessions: sessionsRes.items as Session[],
         subjects: subjectsRes.items as Subject[],
         notes: notesRes.items as DumpNote[],
+        todos: todosRes.items as TodoTask[],
         settings,
         achievements: Array.from(new Set(achievements)),
         exams: examsRes.items as Exam[],
@@ -409,6 +463,7 @@ export function mergeAppData(current: AppData, incoming: AppData): AppData {
     sessions: dedupeByKey(current.sessions, incoming.sessions, (s) => `${s.id}::${s.timestamp}`),
     subjects: dedupeByKey(current.subjects, incoming.subjects, (s) => s.id),
     notes: dedupeByKey(current.notes, incoming.notes, (n) => n.id),
+    todos: dedupeByKey(current.todos, incoming.todos, (t) => t.id),
     exams: dedupeByKey(current.exams, incoming.exams, (e) => e.id),
     examNotes: dedupeByKey(current.examNotes, incoming.examNotes, (n) => n.id),
     achievements: Array.from(new Set([...current.achievements, ...incoming.achievements])),

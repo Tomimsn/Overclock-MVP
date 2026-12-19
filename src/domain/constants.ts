@@ -2,6 +2,7 @@
  * Static catalogues migrated from the legacy app and extended for
  * reliable backgrounds and the procedural Web Audio system.
  */
+import { DEFAULT_DUMP_RETENTION_DAYS } from './brain-dump';
 import type { CompletionSoundId, PresetId, Settings, StartSoundId, TimerDesignId } from './types';
 
 export const PRESETS: Record<Exclude<PresetId, 'custom'>, { focus: number; brk: number; longBrk: number }> = {
@@ -534,6 +535,7 @@ export const DEFAULT_SETTINGS: Settings = {
   maxCycles: DEFAULT_MAX_CYCLES,
   dailyGoalMinutes: DEFAULT_DAILY_GOAL_MINUTES,
   timerDesign: DEFAULT_TIMER_DESIGN,
+  dumpRetentionDays: DEFAULT_DUMP_RETENTION_DAYS,
 };
 
 export const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const;

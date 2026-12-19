@@ -18,9 +18,19 @@ import {
   normalizeSettings,
   sessionSchema,
   subjectSchema,
+  todoTaskSchema,
 } from '@/domain/schemas';
 import { deriveAllStats, type DerivedTelemetry, toLegacyStats } from '@/domain/stats';
-import type { AppData, DumpNote, Exam, ExamNote, Session, Settings, Subject } from '@/domain/types';
+import type {
+  AppData,
+  DumpNote,
+  Exam,
+  ExamNote,
+  Session,
+  Settings,
+  Subject,
+  TodoTask,
+} from '@/domain/types';
 import { STORAGE_KEYS } from './keys';
 
 export interface StorageBackend {
@@ -34,6 +44,7 @@ export interface StorageRepository {
   saveSessions(sessions: Session[], subjects: Subject[], precomputed?: DerivedTelemetry): void;
   saveSubjects(subjects: Subject[]): void;
   saveNotes(notes: DumpNote[]): void;
+  saveTodos(todos: TodoTask[]): void;
   saveSettings(settings: Settings): void;
   saveAchievements(achievements: string[]): void;
   saveExams(exams: Exam[]): void;
@@ -71,6 +82,7 @@ export function createEmptyAppData(): AppData {
     sessions: [],
     subjects: [],
     notes: [],
+    todos: [],
     settings: { ...DEFAULT_SETTINGS, customQuotes: [] },
     achievements: [],
     exams: [],
@@ -107,6 +119,7 @@ export function createStorageRepository(backend: StorageBackend | null): Storage
       const sessions = parseList(safeReadJson(backend, STORAGE_KEYS.sessions), sessionSchema) as Session[];
       const subjects = parseList(safeReadJson(backend, STORAGE_KEYS.subjects), subjectSchema) as Subject[];
       const notes = parseList(safeReadJson(backend, STORAGE_KEYS.notes), dumpNoteSchema) as DumpNote[];
+      const todos = parseList(safeReadJson(backend, STORAGE_KEYS.todos), todoTaskSchema) as TodoTask[];
       const exams = parseList(safeReadJson(backend, STORAGE_KEYS.exams), examSchema) as Exam[];
       const examNotes = parseList(safeReadJson(backend, STORAGE_KEYS.examNotes), examNoteSchema) as ExamNote[];
 
@@ -124,6 +137,7 @@ export function createStorageRepository(backend: StorageBackend | null): Storage
         sessions,
         subjects,
         notes,
+        todos,
         settings,
         achievements,
         exams,
@@ -142,6 +156,10 @@ export function createStorageRepository(backend: StorageBackend | null): Storage
 
     saveNotes(notes: DumpNote[]): void {
       safeWriteJson(backend, STORAGE_KEYS.notes, notes);
+    },
+
+    saveTodos(todos: TodoTask[]): void {
+      safeWriteJson(backend, STORAGE_KEYS.todos, todos);
     },
 
     saveSettings(settings: Settings): void {
@@ -163,6 +181,7 @@ export function createStorageRepository(backend: StorageBackend | null): Storage
     saveAll(data: AppData): void {
       safeWriteJson(backend, STORAGE_KEYS.sessions, data.sessions);
       safeWriteJson(backend, STORAGE_KEYS.notes, data.notes);
+      safeWriteJson(backend, STORAGE_KEYS.todos, data.todos);
       safeWriteJson(backend, STORAGE_KEYS.settings, data.settings);
       safeWriteJson(backend, STORAGE_KEYS.achievements, data.achievements);
       safeWriteJson(backend, STORAGE_KEYS.exams, data.exams);

@@ -11,6 +11,15 @@ import React, {
 } from 'react';
 import { evaluateAchievements } from '@/domain/achievements';
 import {
+  DEFAULT_DUMP_RETENTION_DAYS,
+  editDumpNoteText,
+  formatRetentionLabel,
+  getActiveDumpNotes,
+  isDumpNoteExpired,
+  normalizeDumpRetentionDays,
+  runBrainDumpCleanup,
+} from '@/domain/brain-dump';
+import {
   applyThemeTokensToDocument,
   BACKGROUNDS,
   DEFAULT_AUDIO_SETTINGS,
@@ -44,6 +53,15 @@ import {
   tickTimer,
   type TimerState,
 } from '@/domain/timer';
+import {
+  buildTodoInputFromDumpNote,
+  type CreateTodoInput,
+  createTodoTask,
+  findTaskBySourceDumpNoteId,
+  toggleTodoTaskStatus,
+  type UpdateTodoInput,
+  updateTodoTask,
+} from '@/domain/todos';
 import type {
   AppData,
   CompletionSoundId,
@@ -57,6 +75,7 @@ import type {
   Settings,
   StartSoundId,
   Subject,
+  TodoTask,
 } from '@/domain/types';
 import { audioService } from '@/services/audio';
 import { pickRandomQuote } from '@/services/quotes';
@@ -120,12 +139,29 @@ export interface OverclockDataContextValue {
   ) => void;
   // Sessions
   recordManualOrCompletedSession: (minutes: number, subjectId: string) => void;
-  // Dump notes
+  // Dump notes & automatic lifecycle cleanup
   addDumpNote: (text: string) => void;
+  editDumpNote: (id: string, text: string) => void;
   toggleNotePin: (id: string) => void;
   toggleNoteExplore: (id: string) => void;
   toggleNoteComplete: (id: string) => void;
   deleteDumpNote: (id: string) => void;
+  restoreDumpNote: (id: string) => void;
+  permanentlyDeleteDumpNote: (id: string) => void;
+  emptyDumpTrash: () => void;
+  runDumpCleanup: (options?: {
+    retentionDays?: number | null;
+    notify?: boolean;
+  }) => { softDeletedCount: number; purgedCount: number };
+  setDumpRetentionDays: (days: number | null) => void;
+  // Personal To-Do tasks & Brain Dump conversion
+  addTodo: (input: CreateTodoInput) => TodoTask | null;
+  updateTodo: (id: string, patch: UpdateTodoInput) => void;
+  toggleTodoComplete: (id: string) => void;
+  deleteTodo: (id: string) => void;
+  convertDumpNoteToTodo: (
+    noteId: string,
+  ) => { ok: boolean; task?: TodoTask; alreadyConverted?: boolean };
   // Exams & Exam notes (strictly subject-scoped)
   saveExam: (input: Omit<Exam, 'id' | 'createdAt'> & { id?: string }) => boolean;
   reassignExamSubject: (examId: string, targetSubjectId: string) => boolean;
@@ -604,19 +640,31 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     }, 3000);
   }, []);
 
-  // Load persisted data once on client mount
+  // Load persisted data once on client mount and execute one-time idempotent Brain Dump cleanup
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
       const repo = getBrowserRepository();
-      const loaded = repo.loadAll();
+      const rawLoaded = repo.loadAll();
+      const now = Date.now();
+      const retentionDays =
+        rawLoaded.settings.dumpRetentionDays === undefined
+          ? DEFAULT_DUMP_RETENTION_DAYS
+          : rawLoaded.settings.dumpRetentionDays;
+      const cleanup = runBrainDumpCleanup(rawLoaded.notes, retentionDays, now);
+      if (cleanup.changed) {
+        repo.saveNotes(cleanup.notes);
+      }
+      const loaded: AppData = cleanup.changed
+        ? { ...rawLoaded, notes: cleanup.notes }
+        : rawLoaded;
       dataRef.current = loaded;
-      const currentDayKey = toDateKey(new Date());
+      const currentDayKey = toDateKey(new Date(now));
       setData(loaded);
       timerSyncRef.current?.(loaded.settings, true);
       setTodayKey(currentDayKey);
-      setNowMs(Date.now());
+      setNowMs(now);
       setHydrated(true);
     });
     return () => {
@@ -910,7 +958,7 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
           streak: derived.streaks.currentStreak,
           longestStreak: derived.streaks.longestStreak,
           subjectsCount: nextData.subjects.length,
-          notesCount: nextData.notes.length,
+          notesCount: getActiveDumpNotes(nextData.notes).length,
         },
         nextData.achievements,
       );
@@ -996,10 +1044,18 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        let nextTodos = prev.todos;
+        if (prev.todos.some((t) => t.subjectId === id)) {
+          nextTodos = prev.todos.map((t) => (t.subjectId === id ? { ...t, subjectId: '' } : t));
+        }
+
         const repo = getBrowserRepository();
         repo.saveSubjects(nextSubjects);
         if (nextExams !== prev.exams) {
           repo.saveExams(nextExams);
+        }
+        if (nextTodos !== prev.todos) {
+          repo.saveTodos(nextTodos);
         }
         if (nextSettings !== prev.settings) {
           repo.saveSettings(nextSettings);
@@ -1008,6 +1064,7 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           subjects: nextSubjects,
           exams: nextExams,
+          todos: nextTodos,
           settings: nextSettings,
         };
       });
@@ -1040,15 +1097,16 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     [checkAndPersistAchievements],
   );
 
-  // --- DUMP NOTES ---
+  // --- DUMP NOTES & LIFECYCLE CLEANUP ---
   const addDumpNote = useCallback(
     (rawText: string) => {
       const text = rawText.trim();
       if (!text) return;
+      const now = Date.now();
       const note: DumpNote = {
-        id: String(Date.now()),
+        id: `${now}_${Math.random().toString(36).slice(2, 6)}`,
         text,
-        timestamp: Date.now(),
+        timestamp: now,
         pinned: false,
         explore: false,
         completed: false,
@@ -1065,11 +1123,28 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
 
   const mutateNote = useCallback((id: string, updater: (n: DumpNote) => DumpNote) => {
     setData((prev) => {
-      const nextNotes = prev.notes.map((n) => (n.id === id ? updater(n) : n));
+      let changed = false;
+      const nextNotes = prev.notes.map((n) => {
+        if (n.id !== id) return n;
+        const updated = updater(n);
+        if (updated !== n) changed = true;
+        return updated;
+      });
+      if (!changed) return prev;
       getBrowserRepository().saveNotes(nextNotes);
       return { ...prev, notes: nextNotes };
     });
   }, []);
+
+  const editDumpNote = useCallback(
+    (id: string, rawText: string) => {
+      const text = rawText.trim();
+      if (!text) return;
+      mutateNote(id, (n) => editDumpNoteText(n, text, Date.now()));
+      showToast('Idea actualizada.');
+    },
+    [mutateNote, showToast],
+  );
 
   const toggleNotePin = useCallback(
     (id: string) => mutateNote(id, (n) => ({ ...n, pinned: !n.pinned })),
@@ -1084,13 +1159,265 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
     [mutateNote],
   );
 
-  const deleteDumpNote = useCallback((id: string) => {
+  // Lightweight soft-delete into recovery Trash (never clears unrelated storage)
+  const deleteDumpNote = useCallback(
+    (id: string) => {
+      mutateNote(id, (n) =>
+        n.deletedAt !== undefined
+          ? n
+          : { ...n, deletedAt: Date.now(), deletedReason: 'manual' as const },
+      );
+      showToast('Idea movida a la papelera.');
+    },
+    [mutateNote, showToast],
+  );
+
+  const restoreDumpNote = useCallback(
+    (id: string) => {
+      let autoPinned = false;
+      setData((prev) => {
+        const retentionDays =
+          prev.settings.dumpRetentionDays === undefined
+            ? DEFAULT_DUMP_RETENTION_DAYS
+            : prev.settings.dumpRetentionDays;
+        const now = Date.now();
+        let changed = false;
+        const nextNotes = prev.notes.map((n) => {
+          if (n.id !== id || n.deletedAt === undefined) return n;
+          changed = true;
+          const restored: DumpNote = {
+            id: n.id,
+            text: n.text,
+            timestamp: n.timestamp,
+            ...(n.updatedAt !== undefined ? { updatedAt: n.updatedAt } : {}),
+            pinned: n.pinned,
+            explore: n.explore,
+            completed: n.completed,
+          };
+          // If the restored note is already older than the active retention window, pin it
+          // so it stays protected without falsifying its original creation timestamp.
+          if (isDumpNoteExpired(restored, retentionDays, now)) {
+            autoPinned = true;
+            return { ...restored, pinned: true };
+          }
+          return restored;
+        });
+        if (!changed) return prev;
+        getBrowserRepository().saveNotes(nextNotes);
+        return { ...prev, notes: nextNotes };
+      });
+      showToast(
+        autoPinned
+          ? 'Idea restaurada y fijada para evitar su limpieza automática.'
+          : 'Idea restaurada.',
+      );
+    },
+    [showToast],
+  );
+
+  const permanentlyDeleteDumpNote = useCallback(
+    (id: string) => {
+      setData((prev) => {
+        const nextNotes = prev.notes.filter((n) => n.id !== id);
+        if (nextNotes.length === prev.notes.length) return prev;
+        getBrowserRepository().saveNotes(nextNotes);
+        return { ...prev, notes: nextNotes };
+      });
+      showToast('Idea eliminada definitivamente.');
+    },
+    [showToast],
+  );
+
+  const emptyDumpTrash = useCallback(() => {
     setData((prev) => {
-      const nextNotes = prev.notes.filter((n) => n.id !== id);
+      const nextNotes = prev.notes.filter((n) => n.deletedAt === undefined);
+      if (nextNotes.length === prev.notes.length) return prev;
       getBrowserRepository().saveNotes(nextNotes);
       return { ...prev, notes: nextNotes };
     });
+    showToast('Papelera de Brain Dump vaciada.');
+  }, [showToast]);
+
+  const runDumpCleanup = useCallback(
+    (options?: { retentionDays?: number | null; notify?: boolean }) => {
+      const current = dataRef.current;
+      const retentionDays =
+        options?.retentionDays !== undefined
+          ? options.retentionDays
+          : current.settings.dumpRetentionDays === undefined
+            ? DEFAULT_DUMP_RETENTION_DAYS
+            : current.settings.dumpRetentionDays;
+
+      const result = runBrainDumpCleanup(current.notes, retentionDays, Date.now());
+      if (result.changed) {
+        setData((prev) => {
+          const prevRetention =
+            options?.retentionDays !== undefined
+              ? options.retentionDays
+              : prev.settings.dumpRetentionDays === undefined
+                ? DEFAULT_DUMP_RETENTION_DAYS
+                : prev.settings.dumpRetentionDays;
+          const fresh = runBrainDumpCleanup(prev.notes, prevRetention, Date.now());
+          if (!fresh.changed) return prev;
+          getBrowserRepository().saveNotes(fresh.notes);
+          const next = { ...prev, notes: fresh.notes };
+          dataRef.current = next;
+          return next;
+        });
+        if (options?.notify) {
+          const parts: string[] = [];
+          if (result.softDeletedCount > 0) {
+            parts.push(`${result.softDeletedCount} movida(s) a papelera`);
+          }
+          if (result.purgedCount > 0) {
+            parts.push(`${result.purgedCount} purgada(s)`);
+          }
+          if (parts.length > 0) {
+            showToast(`Limpieza completada: ${parts.join(', ')}.`);
+          }
+        }
+      } else if (options?.notify) {
+        showToast('No hay ideas vencidas para limpiar.');
+      }
+      return {
+        softDeletedCount: result.softDeletedCount,
+        purgedCount: result.purgedCount,
+      };
+    },
+    [showToast],
+  );
+
+  const setDumpRetentionDays = useCallback(
+    (days: number | null) => {
+      const normalized = normalizeDumpRetentionDays(days);
+      setData((prev) => {
+        if (prev.settings.dumpRetentionDays === normalized) return prev;
+        const nextSettings: Settings = { ...prev.settings, dumpRetentionDays: normalized };
+        getBrowserRepository().saveSettings(nextSettings);
+        const next = { ...prev, settings: nextSettings };
+        dataRef.current = next;
+        return next;
+      });
+      showToast(
+        normalized === null
+          ? 'Limpieza automática desactivada (Nunca).'
+          : `Retención de Brain Dump: ${formatRetentionLabel(normalized)}.`,
+      );
+    },
+    [showToast],
+  );
+
+  // --- PERSONAL TO-DO TASKS & BRAIN DUMP CONVERSION ---
+  const addTodo = useCallback(
+    (input: CreateTodoInput): TodoTask | null => {
+      const sanitizedSubjectId =
+        input.subjectId && dataRef.current.subjects.some((s) => s.id === input.subjectId)
+          ? input.subjectId
+          : '';
+      const created = createTodoTask({ ...input, subjectId: sanitizedSubjectId });
+      if (!created) return null;
+      setData((prev) => {
+        const nextTodos = [created, ...prev.todos];
+        getBrowserRepository().saveTodos(nextTodos);
+        const next = { ...prev, todos: nextTodos };
+        dataRef.current = next;
+        return next;
+      });
+      showToast('✓ Tarea creada.');
+      return created;
+    },
+    [showToast],
+  );
+
+  const updateTodo = useCallback(
+    (id: string, patch: UpdateTodoInput) => {
+      const sanitizedPatch: UpdateTodoInput = { ...patch };
+      if (
+        sanitizedPatch.subjectId &&
+        !dataRef.current.subjects.some((s) => s.id === sanitizedPatch.subjectId)
+      ) {
+        sanitizedPatch.subjectId = '';
+      }
+      setData((prev) => {
+        let changed = false;
+        const nowIso = new Date().toISOString();
+        const nextTodos = prev.todos.map((t) => {
+          if (t.id !== id) return t;
+          changed = true;
+          return updateTodoTask(t, sanitizedPatch, nowIso);
+        });
+        if (!changed) return prev;
+        getBrowserRepository().saveTodos(nextTodos);
+        const next = { ...prev, todos: nextTodos };
+        dataRef.current = next;
+        return next;
+      });
+      showToast('✓ Tarea actualizada.');
+    },
+    [showToast],
+  );
+
+  const toggleTodoComplete = useCallback((id: string) => {
+    setData((prev) => {
+      let changed = false;
+      const nowIso = new Date().toISOString();
+      const nextTodos = prev.todos.map((t) => {
+        if (t.id !== id) return t;
+        changed = true;
+        return toggleTodoTaskStatus(t, nowIso);
+      });
+      if (!changed) return prev;
+      getBrowserRepository().saveTodos(nextTodos);
+      const next = { ...prev, todos: nextTodos };
+      dataRef.current = next;
+      return next;
+    });
   }, []);
+
+  const deleteTodo = useCallback(
+    (id: string) => {
+      setData((prev) => {
+        const nextTodos = prev.todos.filter((t) => t.id !== id);
+        if (nextTodos.length === prev.todos.length) return prev;
+        getBrowserRepository().saveTodos(nextTodos);
+        const next = { ...prev, todos: nextTodos };
+        dataRef.current = next;
+        return next;
+      });
+      showToast('Tarea eliminada.');
+    },
+    [showToast],
+  );
+
+  const convertDumpNoteToTodo = useCallback(
+    (noteId: string): { ok: boolean; task?: TodoTask; alreadyConverted?: boolean } => {
+      const current = dataRef.current;
+      const note = current.notes.find((n) => n.id === noteId && n.deletedAt === undefined);
+      if (!note) return { ok: false };
+
+      const existing = findTaskBySourceDumpNoteId(current.todos, note.id);
+      if (existing) {
+        showToast('Esta idea ya fue convertida en tarea.');
+        return { ok: true, task: existing, alreadyConverted: true };
+      }
+
+      const task = createTodoTask(buildTodoInputFromDumpNote(note));
+      if (!task) return { ok: false };
+
+      setData((prev) => {
+        if (findTaskBySourceDumpNoteId(prev.todos, note.id)) return prev;
+        const nextTodos = [task, ...prev.todos];
+        getBrowserRepository().saveTodos(nextTodos);
+        const next = { ...prev, todos: nextTodos };
+        dataRef.current = next;
+        return next;
+      });
+
+      showToast('✓ Idea convertida a To-Do (nota original conservada).');
+      return { ok: true, task, alreadyConverted: false };
+    },
+    [showToast],
+  );
 
   // --- EXAMS (strictly associated with an existing subject) ---
   const saveExam = useCallback(
@@ -1497,10 +1824,21 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       deleteSubject,
       recordManualOrCompletedSession,
       addDumpNote,
+      editDumpNote,
       toggleNotePin,
       toggleNoteExplore,
       toggleNoteComplete,
       deleteDumpNote,
+      restoreDumpNote,
+      permanentlyDeleteDumpNote,
+      emptyDumpTrash,
+      runDumpCleanup,
+      setDumpRetentionDays,
+      addTodo,
+      updateTodo,
+      toggleTodoComplete,
+      deleteTodo,
+      convertDumpNoteToTodo,
       saveExam,
       reassignExamSubject,
       deleteExam,
@@ -1546,10 +1884,21 @@ export function OverclockProvider({ children }: { children: React.ReactNode }) {
       deleteSubject,
       recordManualOrCompletedSession,
       addDumpNote,
+      editDumpNote,
       toggleNotePin,
       toggleNoteExplore,
       toggleNoteComplete,
       deleteDumpNote,
+      restoreDumpNote,
+      permanentlyDeleteDumpNote,
+      emptyDumpTrash,
+      runDumpCleanup,
+      setDumpRetentionDays,
+      addTodo,
+      updateTodo,
+      toggleTodoComplete,
+      deleteTodo,
+      convertDumpNoteToTodo,
       saveExam,
       reassignExamSubject,
       deleteExam,

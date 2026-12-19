@@ -1,16 +1,16 @@
 # OVERCLOCK — Project State
 
 **Last updated:** 2026-12-18
-**Current phase:** Complete — CPU Performance Investigation & Targeted Optimization Verified
+**Current phase:** Complete — To-Do System + Brain Dump Lifecycle & Automatic Cleanup Verified
 
 ## Project Status
 
-OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has undergone a forensic CPU, GPU, and rendering performance investigation and targeted optimization pass while preserving 100% of its F1 Telemetry Cockpit visual identity (glassmorphism, gradients, glows, animations, 21 built-in F1/Motorsport/Studio themes + live-preview Custom Theme Creator, 33 curated backgrounds across 6 categories, 6 Pomodoro Timer Designs, Subject-Scoped Exams, Today/Week/Month Telemetry, and persistent cross-route music playback).
+OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) now integrates a personal **To-Do Task Management** module (`/todo`) with an upgraded **Brain Dump** lifecycle (`/dump`) featuring configurable automatic cleanup (default 7 days, pinned notes strictly protected, lightweight 7-day soft-delete recovery trash, zero background polling intervals) and one-click Brain Dump → To-Do conversion while preserving 100% of its F1 Telemetry Cockpit visual identity and low-CPU architecture.
 
 - **TypeScript (`npm run typecheck`):** PASS (0 errors)
 - **ESLint (`npm run lint`):** PASS (0 errors, 0 warnings)
-- **Unit & Integration Tests (`npm run test`):** PASS (22 test files, 96/96 tests passing)
-- **Production Build (`npm run build`):** PASS (12/12 routes built — 11 static pages + 1 dynamic API Route Handler `/api/youtube/oembed`)
+- **Unit & Integration Tests (`npm run test`):** PASS (25 test files, 112/112 tests passing)
+- **Production Build (`npm run build`):** PASS (13/13 routes built — 12 static pages including `/todo` + 1 dynamic API Route Handler `/api/youtube/oembed`)
 - **Steady-State CPU Profiling (Chrome CDP, Production Build):** Idle `/session` `0.93%` CPU (`recalcStyleCount: 3`), Idle `/` `1.24%` CPU (`recalcStyleCount: 0`), Active Timer `/session` `1.35%` CPU (`recalcStyleCount: 2`), Active Timer + `/telemetry` `1.99%` CPU (`layoutCount: 0`), Single Active External Embed verified (`spotifyIframesMounted: 1 / youtubeIframesMounted: 0` or vice-versa)
 - **Playwright E2E (`tests/e2e/overclock.spec.ts`):** Authored; awaiting local `npx playwright install chromium` to execute browser automation
 
@@ -41,7 +41,8 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has u
 - [x] Focus / Pomodoro Timer (`/session`) with Start, Pause, Resume, Reset Phase, Abort Cycle, Presets, Custom Sliders, Autostart, Centered 24h Estimated Completion Time (`[Bell] HH:MM`) with midnight rollover & Bell Quick-Audio Popover, Repeating Alarm Stop Control, Quotes, Global Persistent Wallpapers, and Quick Dump
 - [x] Telemetry (`/telemetry`) with selectable `Hoy` / `Semana` / `Mes` time ranges, centralized local/timezone period boundaries & `deriveRangeTelemetry` engine, period-over-period comparisons (`vs ayer` / `vs semana anterior` / `vs mes anterior`), Pomodoro cycles & daily goal progress, period-adaptive `PeriodActivityBarChart` & `ProductivityTrendChart` (with daily goal line), informative Subject Distribution tooltip & legend, sessions-by-subject breakdown, and independently memoized 52-week heatmap (theme-aware & in-place updating)
 - [x] Subjects (`/subjects`) with Create, Edit, Delete, and orphaned-reference handling
-- [x] Brain Dump (`/dump`) with filters, Pin, Explore, Complete, Delete, and XSS-safe rendering
+- [x] Brain Dump (`/dump`) with filters, Pin, Explore, Complete, inline Edit (preserving original creation timestamp), configurable Automatic Cleanup (1d / 3d / 7d default / 14d / 30d / custom / Never — pinned notes strictly protected, zero background intervals), lightweight 7-day Recovery Trash (`PAPELERA`), one-click conversion to To-Do without deleting original ideas, and XSS-safe rendering
+- [x] Personal To-Do (`/todo`) with Create, inline Edit, Complete/Reopen, Delete, priorities (`Baja` / `Normal` / `Alta`), optional descriptions & due dates, optional Subject association, All / Today / Upcoming / Completed views + search/subject/priority filters, `oc_todos` local-first persistence, backup import/export compatibility, and Brain Dump origin linking
 - [x] Calendar (`/calendar`) with month navigation, local-date boundaries, and day inspection
 - [x] Exams (`/exams`) with Upcoming, History, Notes, custom types, grade average, and IANA timezone-accurate countdowns
 - [x] Settings (`/settings`) with 18 Token-Driven Themes (10 refined F1 + 2 Motorsport + 6 Studio/Atmospheric including Clean Light, zero screen tint overlays), Daily Study Goal config, working Animation/Glow toggles, Procedural Web Audio System, Custom Background Gallery, Custom Quotes, 8 reactive Achievements, Timezone selector, JSON Export, Zod-validated Import (Replace & Merge), and Stats Reset
@@ -68,4 +69,4 @@ OVERCLOCK (Next.js App Router + React 19 + TypeScript 5 + Tailwind CSS v4) has u
 
 ## Current Objective
 
-CPU Performance Investigation & Targeted Optimization is complete and verified: eliminated simultaneous dual Spotify+YouTube iframe mounting (`PersistentEmbedHost` now mounts strictly `activeSource` and subscribes via isolated `useMusicEmbedHost()`), extracted `OverclockTimerProvider` as a child subtree with a drift-free second-boundary-aligned `setTimeout` loop (1 wakeup/sec), replaced chained SVG `drop-shadow` filters and 60fps per-second `stroke-dashoffset` transitions with a static GPU-cached `.oc-timer-halo`, converted `AtmosphericEngine` from 60Hz `rAF` + full-viewport `clearRect` to 12 FPS `setTimeout` + `0.5×` resolution + dirty-rect clearing, settled telemetry radar beacons after a 3-cycle ignition pulse to stop indefinite 60Hz compositor wakeups, switched `MiniMusicPlayer` progress bar to GPU `scaleX`, and throttled YouTube adapter polling to 1000ms. Ready for user manual QA on `http://localhost:3000` and explicit approval before any Git commit/push.
+To-Do System (`/todo`) and Brain Dump Lifecycle & Automatic Cleanup (`/dump`) are implemented and verified with 25/25 test files (112/112 tests), zero lint/type errors, and clean 13/13 production build. Ready for user manual QA on `http://localhost:3000` and explicit approval before any Git commit/push.
